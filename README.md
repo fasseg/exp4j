@@ -47,7 +47,7 @@ exp4j requires Java 21 and is available from [Maven Central](https://central.son
 <dependency>
     <groupId>net.objecthunter</groupId>
     <artifactId>exp4j</artifactId>
-    <version>0.5.0</version>
+    <version>0.5.1</version>
 </dependency>
 ```
 

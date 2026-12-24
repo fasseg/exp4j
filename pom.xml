@@ -3,7 +3,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>net.objecthunter</groupId>
     <artifactId>exp4j</artifactId>
-    <version>0.5.0</version>
+    <version>0.5.1</version>
     <name>exp4j</name>
     <description>A dependency-free mathematical expression evaluator for Java with double precision, arbitrary precision and complex numbers.</description>
     <properties>
