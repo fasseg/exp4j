@@ -28,7 +28,7 @@ public final class DoubleTreeEvaluator implements DoubleEvaluator {
     private final Node root;
     private final List<String> variables;
 
-    /** @throws UnsupportedOperationException if the tree uses a constant that is not real, such as i */
+    /** @throws IllegalArgumentException if the tree uses a constant that is not real, such as i */
     public DoubleTreeEvaluator(final Node root, final List<String> variables) {
         TreeDepth.check(root);
         Reals.requireConstants(root);

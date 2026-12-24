@@ -186,6 +186,81 @@ class ComplexFormulaTest {
         assertTrue(continued > 100, "only " + continued + " cases outside the real domain");
     }
 
+    /** The values where rounding, overflow and the domains of the functions show. */
+    private static final double[] SPECIAL = {0, 1, -1, 0.5, -2.5, 1e-300, 1e200, -1e200, 1e308,
+        Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NaN};
+
+    @Test
+    void everyBuiltinContinuesDoubleModeForSpecialValues() {
+        for (final String source : FormulaTest.ALL_FUNCTIONS) {
+            final Formula formula = Formula.parse(source, "x", "y");
+            for (final double x : SPECIAL) {
+                for (final double y : SPECIAL) {
+                    final String where = source + " for " + x + ", " + y;
+                    final ComplexFormula complex = formula.toComplex();
+                    final double real;
+                    try {
+                        real = formula.toDouble().evaluate(x, y);
+                    } catch (final ArithmeticException e) {
+                        assertEquals(e.getMessage(), assertThrows(ArithmeticException.class,
+                                () -> complex.evaluate(Complex.of(x), Complex.of(y)), where).getMessage());
+                        continue;
+                    }
+                    if (!Double.isNaN(real)) {
+                        assertEquals(Complex.of(real), complex.evaluate(Complex.of(x), Complex.of(y)), where);
+                    }
+                }
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            csch(1000 + i)              | 0         | 0
+            sech(1000 + i)              | 0         | 0
+            csc(1000i)                  | 0         | 0
+            sin(1000i)                  | 0         | Infinity
+            cos(1000i)                  | Infinity  | 0
+            (1e200i)^2                  | -Infinity | 0
+            i^1026                      | -1        | 0
+            i^-3                        | 0         | 1
+            signum(1.5e308 + 1.5e308i)  | 0.7071067811865476 | 0.7071067811865476
+            log(1.5e308 + 1.5e308i)     | 709.9482473405542  | 0.7853981633974483
+            log2(1.5e308 + 1.5e308i)    | 1024.2388157260289  | 1.1330900354567985
+            i * (1e200 + 1)^2           | 0         | Infinity
+            """)
+    void largeNumbersDoNotBecomeNaN(final String source, final double re, final double im) {
+        final Complex result = complex(source);
+        if (Double.isInfinite(re) || Double.isInfinite(im)) {
+            assertEquals(new Complex(re, im), result, source);
+        } else {
+            assertClose(new Complex(re, im), result, source);
+        }
+    }
+
+    @Test
+    void aNaNWithoutAComplexResultStaysReal() {
+        assertEquals(Complex.of(Double.NaN), complex("log(0) * 0"));
+        assertEquals(Complex.of(Double.NaN), complex("floor(log(0) * 0)"));
+        assertEquals(Complex.of(Double.NaN), complex("(log(0) * 0) % 2"));
+    }
+
+    @Test
+    void theImaginaryPartOfNoRealResultIsUnknownInDoubleMode() {
+        assertTrue(Double.isNaN(Formula.parse("im(sqrt(-4))").toDouble().evaluate()));
+        assertEquals(Complex.of(2), complex("im(sqrt(-4))"));
+        assertEquals(0d, Formula.parse("im(4)").toDouble().evaluate());
+    }
+
+    @Test
+    void aMissingValueIsReported() {
+        final ComplexFormula formula = Formula.parse("z + 1", "z", "unused").toComplex();
+        final IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> formula.evaluate(null, Complex.ONE));
+        assertEquals("No value has been set for variable 'z'", e.getMessage());
+        assertEquals(new Complex(1, 1), formula.evaluate(Complex.I, null));
+    }
+
     @Test
     void variablesTakeComplexValues() {
         final ComplexFormula step = Formula.parse("z^2 + c", "z", "c").toComplex();
@@ -203,23 +278,61 @@ class ComplexFormulaTest {
         assertThrows(IllegalArgumentException.class, () -> formula.evaluate(Map.of("z", Complex.I, "w", Complex.I)));
     }
 
-    @Test
-    void aVariableNamedIHidesTheImaginaryUnit() {
+    @ParameterizedTest
+    @EnumSource(Strategy.class)
+    void aVariableNamedIIsOnlyForTheOtherModes(final Strategy strategy) {
         final Formula formula = Formula.parse("2i + 1", "i");
-        assertEquals(7d, formula.toDouble().evaluate(3));
-        assertEquals(Complex.of(7), formula.toComplex().evaluate(Complex.of(3)));
-        assertEquals(0, formula.toDecimal().evaluate(BigDecimal.valueOf(3)).compareTo(BigDecimal.valueOf(7)));
+        assertEquals(7d, formula.toDouble(strategy).evaluate(3));
+        assertEquals(0, formula.toDecimal(MathContext.DECIMAL64, strategy).evaluate(BigDecimal.valueOf(3))
+                .compareTo(BigDecimal.valueOf(7)));
+        final IllegalArgumentException e =
+                assertThrows(IllegalArgumentException.class, () -> formula.toComplex(strategy));
+        assertEquals("In complex mode 'i' is reserved for the imaginary unit: it can not be a variable",
+                e.getMessage());
+    }
+
+    @Test
+    void theNameIIsReservedEvenIfTheExpressionDoesNotUseIt() {
+        final Formula formula = Formula.parse("x + 1", "x", "i");
+        assertEquals(3d, formula.toDouble().evaluate(2, 0));
+        assertThrows(IllegalArgumentException.class, formula::toComplex);
+    }
+
+    @Test
+    void nothingElseCanBeNamedIInComplexMode() {
+        final Syntax constant = Syntax.builder().constant(ConstantDef.ofComplex("i", Complex.of(5))).build();
+        assertEquals(6d, Formula.parse("i + 1", constant).toDouble().evaluate());
+        assertEquals("In complex mode 'i' is reserved for the imaginary unit: it can not be another constant",
+                assertThrows(IllegalArgumentException.class,
+                        () -> Formula.parse("i + 1", constant).toComplex()).getMessage());
+
+        final FunctionDef negate = FunctionDef.of("i", 1, args -> -args[0]);
+        final Syntax function = Syntax.builder().without("i").function(negate).build();
+        assertEquals(-2d, Formula.parse("i(2)", function).toDouble().evaluate());
+        assertEquals("In complex mode 'i' is reserved for the imaginary unit: it can not be a function",
+                assertThrows(IllegalArgumentException.class,
+                        () -> Formula.parse("i(2)", function).toComplex()).getMessage());
+    }
+
+    @Test
+    void theImaginaryUnitCanBeAddedOrLeftOut() {
+        final Syntax added = Syntax.emptyBuilder().builtinOperators("*").builtinConstants("i").build();
+        assertEquals(Complex.of(-1), Formula.parse("i * i", added).toComplex().evaluate());
+        final Syntax same = Syntax.builder().constant(ConstantDef.ofComplex("i", Complex.I)).build();
+        assertEquals(new Complex(0, 2), Formula.parse("2i", same).toComplex().evaluate());
+        final Syntax without = Syntax.builder().without("i").variable("x").build();
+        assertEquals(Complex.of(3), Formula.parse("x + 1", without).toComplex().evaluate(Complex.of(2)));
     }
 
     @ParameterizedTest
     @EnumSource(Strategy.class)
     void theOtherModesRefuseTheImaginaryUnit(final Strategy strategy) {
         final Formula formula = Formula.parse("2i + 1");
-        final UnsupportedOperationException e =
-                assertThrows(UnsupportedOperationException.class, () -> formula.toDouble(strategy));
+        final IllegalArgumentException e =
+                assertThrows(IllegalArgumentException.class, () -> formula.toDouble(strategy));
         assertEquals("The constant 'i' is not a real number: it needs complex mode", e.getMessage());
-        assertThrows(UnsupportedOperationException.class,
-                () -> formula.toDecimal(MathContext.DECIMAL64, strategy));
+        assertEquals(e.getMessage(), assertThrows(IllegalArgumentException.class,
+                () -> formula.toDecimal(MathContext.DECIMAL64, strategy)).getMessage());
         assertEquals(new Complex(1, 2), formula.toComplex(strategy).evaluate());
     }
 
@@ -290,7 +403,7 @@ class ComplexFormulaTest {
             }
         }
         assertEquals(9d, Formula.parse("norm(z)", syntax).toDouble().evaluate(3));
-        assertThrows(UnsupportedOperationException.class, () -> Formula.parse("2j", syntax).toDouble());
+        assertThrows(IllegalArgumentException.class, () -> Formula.parse("2j", syntax).toDouble());
     }
 
     @Test

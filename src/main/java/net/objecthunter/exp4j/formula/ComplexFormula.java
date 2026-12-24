@@ -23,9 +23,10 @@ import java.util.Map;
 /**
  * A formula evaluated with complex numbers in {@code double} precision. Immutable and thread-safe.
  * <p>
- * It continues {@code double} mode: wherever that has a result, this one is the same, and where that gives NaN for
- * lack of a real result, as for {@code sqrt(-1)}, this one gives the complex result. Only the sign of a zero is not
- * kept, see {@link Complex}.
+ * It continues {@code double} mode: every built-in operator and function gives the {@code double} result for real
+ * numbers, and the complex result where that is NaN for lack of a real one, as for {@code sqrt(-1)}. Only the sign
+ * of a zero is not kept, see {@link Complex}; the few results that depend on it, such as the sign of
+ * {@code (0 * -1)^-1}, can differ.
  */
 public final class ComplexFormula {
 
@@ -39,11 +40,13 @@ public final class ComplexFormula {
 
     /**
      * @param values one value per declared variable, in declaration order
+     * @throws IllegalArgumentException if the count is wrong or the value of a used variable is null
      * @throws ArithmeticException if something that is only defined for real numbers, such as {@code %} or
      *                             {@code floor}, gets another number
      */
     public Complex evaluate(final Complex... values) {
         Variables.checkCount(formula, values.length);
+        Variables.checkValues(formula, values);
         return evaluator.evaluate(values);
     }
 

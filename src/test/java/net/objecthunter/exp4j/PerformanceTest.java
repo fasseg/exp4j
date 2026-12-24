@@ -20,6 +20,7 @@ import org.junit.Test;
 import java.util.Formatter;
 import java.util.Random;
 
+@SuppressWarnings("deprecation") // The API of 0.4 is tested on purpose
 public class PerformanceTest {
 
     private static final long BENCH_TIME = 2L;

@@ -15,9 +15,13 @@
  */
 package net.objecthunter.exp4j.formula;
 
+import net.objecthunter.exp4j.complex.Complex;
 import net.objecthunter.exp4j.eval.ComplexEvaluator;
 import net.objecthunter.exp4j.eval.ComplexStackEvaluator;
 import net.objecthunter.exp4j.eval.ComplexTreeEvaluator;
+import net.objecthunter.exp4j.eval.DecimalComplexEvaluator;
+import net.objecthunter.exp4j.eval.DecimalComplexStackEvaluator;
+import net.objecthunter.exp4j.eval.DecimalComplexTreeEvaluator;
 import net.objecthunter.exp4j.eval.DecimalEvaluator;
 import net.objecthunter.exp4j.eval.DecimalStackEvaluator;
 import net.objecthunter.exp4j.eval.DecimalTreeEvaluator;
@@ -26,6 +30,7 @@ import net.objecthunter.exp4j.eval.DoubleStackEvaluator;
 import net.objecthunter.exp4j.eval.DoubleTreeEvaluator;
 import net.objecthunter.exp4j.eval.Program;
 import net.objecthunter.exp4j.eval.Strategy;
+import net.objecthunter.exp4j.syntax.ConstantDef;
 import net.objecthunter.exp4j.syntax.Lexer;
 import net.objecthunter.exp4j.syntax.Node;
 import net.objecthunter.exp4j.syntax.Parser;
@@ -39,7 +44,7 @@ import java.util.List;
 
 /**
  * A parsed expression. It has no kind of number yet: choose one with {@link #toDouble()},
- * {@link #toDecimal(MathContext)} or {@link #toComplex()}.
+ * {@link #toDecimal(MathContext)}, {@link #toComplex()} or {@link #toDecimalComplex(MathContext)}.
  * <pre>{@code
  * final Formula formula = Formula.parse("3 sin(y) - 2/(x - 2)", "x", "y");
  * final double result = formula.toDouble().evaluate(Map.of("x", 2.3, "y", 3.14));
@@ -50,6 +55,8 @@ public final class Formula {
 
     /** Extra digits for intermediate results, so that {@code 1/3*3} is 1. */
     static final int GUARD_DIGITS = 10;
+
+    private static final String IMAGINARY_UNIT = "i";
 
     private final String source;
     private final Syntax syntax;
@@ -84,7 +91,7 @@ public final class Formula {
         return new Formula(source, syntax, parser);
     }
 
-    /** @throws UnsupportedOperationException if the expression uses a constant that is not real, such as i */
+    /** @throws IllegalArgumentException if the expression uses a constant that is not real, such as i */
     public DoubleFormula toDouble() {
         return toDouble(Strategy.STACK);
     }
@@ -105,8 +112,8 @@ public final class Formula {
 
     /**
      * @param context the precision and rounding of the result; the precision must not be 0 (unlimited)
-     * @throws UnsupportedOperationException if a custom function or operator has no BigDecimal implementation, or
-     *                                       if the expression uses a constant that is not real, such as i
+     * @throws UnsupportedOperationException if a custom function or operator has no BigDecimal implementation
+     * @throws IllegalArgumentException      if the expression uses a constant that is not real, such as i
      */
     public DecimalFormula toDecimal(final MathContext context) {
         return toDecimal(context, Strategy.STACK);
@@ -125,6 +132,9 @@ public final class Formula {
     /**
      * Calculates with complex numbers in {@code double} precision, so that {@code sqrt(-4)} is {@code 2i}. A function
      * or operator without a complex implementation still works for real numbers.
+     *
+     * @throws IllegalArgumentException if the syntax has a variable, a function or another constant named
+     *                                  {@code i}, which is reserved for the imaginary unit here
      */
     public ComplexFormula toComplex() {
         return toComplex(Strategy.STACK);
@@ -132,11 +142,60 @@ public final class Formula {
 
     /** Like {@link #toComplex()}, with a choice of the evaluation method. */
     public ComplexFormula toComplex(final Strategy strategy) {
+        requireImaginaryUnit();
         final ComplexEvaluator evaluator = switch (strategy) {
             case STACK -> new ComplexStackEvaluator(program);
             case TREE -> new ComplexTreeEvaluator(root, variables());
         };
         return new ComplexFormula(this, evaluator);
+    }
+
+    /** Like {@link #toDecimalComplex(MathContext)} with {@link MathContext#DECIMAL128}, which has 34 digits. */
+    public DecimalComplexFormula toDecimalComplex() {
+        return toDecimalComplex(MathContext.DECIMAL128);
+    }
+
+    /**
+     * Calculates with complex numbers that have BigDecimal parts, so that {@code sqrt(-2)} has as many digits as
+     * the context asks for. A function or operator without an implementation for them still works for real
+     * numbers, if it has a BigDecimal implementation.
+     *
+     * @param context the precision and rounding of both parts of the result; the precision must not be 0
+     *                (unlimited)
+     * @throws UnsupportedOperationException if a custom function or operator has no BigDecimal implementation
+     * @throws IllegalArgumentException      if the syntax has a variable, a function or another constant named
+     *                                       {@code i}, which is reserved for the imaginary unit here
+     */
+    public DecimalComplexFormula toDecimalComplex(final MathContext context) {
+        return toDecimalComplex(context, Strategy.STACK);
+    }
+
+    /** Like {@link #toDecimalComplex(MathContext)}, with a choice of the evaluation method. */
+    public DecimalComplexFormula toDecimalComplex(final MathContext context, final Strategy strategy) {
+        requireImaginaryUnit();
+        final MathContext working = workingContext(context);
+        final DecimalComplexEvaluator evaluator = switch (strategy) {
+            case STACK -> new DecimalComplexStackEvaluator(program, working);
+            case TREE -> new DecimalComplexTreeEvaluator(root, variables(), working);
+        };
+        return new DecimalComplexFormula(this, evaluator, context);
+    }
+
+    /** In the complex modes the name i means nothing but the imaginary unit, whether the expression uses it or not. */
+    private void requireImaginaryUnit() {
+        final String kind;
+        if (syntax.isVariable(IMAGINARY_UNIT)) {
+            kind = "a variable";
+        } else if (syntax.function(IMAGINARY_UNIT).isPresent()) {
+            kind = "a function";
+        } else if (syntax.constant(IMAGINARY_UNIT).map(ConstantDef::complexValue)
+                .filter(value -> !Complex.I.equals(value)).isPresent()) {
+            kind = "another constant";
+        } else {
+            return;
+        }
+        throw new IllegalArgumentException("In complex mode '" + IMAGINARY_UNIT
+                + "' is reserved for the imaginary unit: it can not be " + kind);
     }
 
     /** The context used for intermediate results. */

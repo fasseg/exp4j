@@ -16,6 +16,7 @@
 package net.objecthunter.exp4j.syntax;
 
 import net.objecthunter.exp4j.complex.Complex;
+import net.objecthunter.exp4j.complex.DecimalComplex;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -53,6 +54,43 @@ class ConstantDefTest {
         assertTrue(two.isReal());
         assertEquals(2d, two.doubleValue());
         assertEquals(0, BigDecimal.TWO.compareTo(two.decimalValue().apply(MathContext.DECIMAL64)));
+    }
+
+    @Test
+    void theValuesMustFitTogether() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new ConstantDef("k", 2, context -> BigDecimal.TWO, Complex.of(3)));
+        assertThrows(IllegalArgumentException.class,
+                () -> new ConstantDef("k", 2, context -> BigDecimal.TWO, Complex.I));
+        assertEquals(Complex.of(2), new ConstantDef("k", 2, context -> BigDecimal.TWO, Complex.of(2)).complexValue());
+        assertTrue(new ConstantDef("unknown", Double.NaN, context -> null).isReal());
+    }
+
+    @Test
+    void anInfiniteConstantHasNoDecimalValue() {
+        final ConstantDef infinity = ConstantDef.ofComplex("infinity", Complex.of(Double.POSITIVE_INFINITY));
+        assertEquals(Double.POSITIVE_INFINITY, infinity.doubleValue());
+        final ArithmeticException e =
+                assertThrows(ArithmeticException.class, () -> infinity.decimalValue().apply(MathContext.DECIMAL64));
+        assertEquals("The constant 'infinity' is not a finite number", e.getMessage());
+    }
+
+    @Test
+    void aRealConstantHasItsDecimalValueAsAComplexNumber() {
+        final ConstantDef pi = Syntax.standard().constant("pi").orElseThrow();
+        final MathContext context = new MathContext(60);
+        assertEquals(DecimalComplex.of(pi.decimalValue().apply(context)), pi.decimalComplexValue(context));
+    }
+
+    @Test
+    void aConstantThatIsNotRealHasTheDigitsOfItsDoubleParts() {
+        final ConstantDef i = Syntax.standard().constant("i").orElseThrow();
+        assertEquals(DecimalComplex.I, i.decimalComplexValue(MathContext.DECIMAL64));
+        final ConstantDef tenth = ConstantDef.ofComplex("tenth", new Complex(-2.5, 0.1));
+        assertEquals(new DecimalComplex(new BigDecimal("-2.5"), new BigDecimal("0.1")),
+                tenth.decimalComplexValue(new MathContext(60)));
+        final ConstantDef infinite = ConstantDef.ofComplex("infinite", new Complex(1, Double.NEGATIVE_INFINITY));
+        assertThrows(ArithmeticException.class, () -> infinite.decimalComplexValue(MathContext.DECIMAL64));
     }
 
     @Test

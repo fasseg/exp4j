@@ -33,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 /**
  * Defects of 0.4.9 that must not come back, and corners of the 0.4 API that must stay.
  */
+@SuppressWarnings("deprecation") // The API of 0.4 is tested on purpose
 class LegacyDefectsTest {
 
     private static ExpressionBuilder builder(final String source) {

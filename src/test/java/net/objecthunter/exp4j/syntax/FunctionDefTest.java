@@ -68,6 +68,16 @@ class FunctionDefTest {
     }
 
     @Test
+    void anImplementationForDecimalComplexNumbersIsOptional() {
+        assertTrue(new FunctionDef("f", 2, BODY, Optional.empty()).decimalComplexBody().isEmpty());
+        assertTrue(FunctionDef.of("f", 2, BODY, (context, args) -> args[0]).decimalComplexBody().isEmpty());
+        assertTrue(FunctionDef.builder().name("f").doubleBody(BODY).build().decimalComplexBody().isEmpty());
+        final DecimalComplexBody body = (context, args) -> args[0];
+        assertEquals(Optional.of(body), FunctionDef.builder().name("f").doubleBody(BODY)
+                .decimalComplexBody(body).build().decimalComplexBody());
+    }
+
+    @Test
     void aRangeAcceptsEveryCountInIt() {
         final FunctionDef function = ranged(1, 3);
         assertEquals(1, function.arity());

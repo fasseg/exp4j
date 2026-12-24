@@ -23,11 +23,16 @@ import java.util.stream.Collectors;
 
 /**
  * Class representing the builtin functions available for use in expressions
+ *
+ * @deprecated use {@link Syntax#function(String)} or {@link Syntax#functions()} of {@link Syntax#standard()}
  */
+@Deprecated
 public class Functions {
 
-    private static final Map<String, Function> BUILT_IN_FUNCTIONS = Syntax.standard().functions().stream()
-            .collect(Collectors.toUnmodifiableMap(FunctionDef::name, Functions::adapt));
+    /** The functions of 0.5: the later ones are not part of this API, see ExpressionBuilder. */
+    private static final Map<String, Function> BUILT_IN_FUNCTIONS =
+            Syntax.builder().without("re", "im", "arg", "conj").build().functions().stream()
+                    .collect(Collectors.toUnmodifiableMap(FunctionDef::name, Functions::adapt));
 
     private static Function adapt(final FunctionDef definition) {
         return new Function(definition.name(), definition.minArity(), definition.maxArity()) {
@@ -43,7 +48,9 @@ public class Functions {
      *
      * @param name te name of the function
      * @return a Function instance, or null if there is none
+     * @deprecated use {@link Syntax#function(String)} of {@link Syntax#standard()}
      */
+    @Deprecated
     public static Function getBuiltinFunction(final String name) {
         return BUILT_IN_FUNCTIONS.get(name);
     }

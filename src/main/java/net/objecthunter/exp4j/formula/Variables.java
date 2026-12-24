@@ -34,6 +34,15 @@ final class Variables {
         }
     }
 
+    /** @param values the values by slot */
+    static void checkValues(final Formula formula, final Object[] values) {
+        for (final Instruction instruction : formula.program().instructions()) {
+            if (instruction instanceof Instruction.LoadVariable load && values[load.slot()] == null) {
+                throw new IllegalArgumentException("No value has been set for variable '" + load.name() + "'");
+            }
+        }
+    }
+
     /** Every used variable needs a value; every name must be declared, to catch typing mistakes. */
     static void checkNames(final Formula formula, final Map<String, ?> values) {
         for (final String name : values.keySet()) {

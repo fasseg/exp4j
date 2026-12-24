@@ -19,7 +19,12 @@ import java.util.List;
 
 /**
  * Contains the validation result for a given {@link Expression}
+ *
+ * @deprecated {@link net.objecthunter.exp4j.formula.Formula#parse(String, String...) Formula.parse} reports a
+ * problem in an expression with a {@link net.objecthunter.exp4j.syntax.SyntaxException} that has a kind and a
+ * position.
  */
+@Deprecated
 public class ValidationResult {
     private final boolean valid;
     private final List<String> errors;

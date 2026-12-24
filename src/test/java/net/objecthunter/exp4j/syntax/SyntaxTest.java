@@ -228,6 +228,53 @@ class SyntaxTest {
     }
 
     @Test
+    void builtinsCanBeLeftOutByName() {
+        final Syntax syntax = Syntax.builder().without("i", "re", "sin", "^", "-").variables("r", "x").build();
+        assertParses("r e * x *", "re(x)", syntax);
+        assertParses("x cos 2 +", "cos(x) + 2", syntax);
+        assertFails(Kind.UNKNOWN_NAME, 1, "2i", syntax);
+        assertFails(Kind.UNKNOWN_NAME, 0, "sin(x)", syntax);
+        assertFails(Kind.UNKNOWN_OPERATOR, 1, "x^2", syntax);
+        assertFails(Kind.UNKNOWN_OPERATOR, 2, "x - 2", syntax);
+        assertFails(Kind.UNKNOWN_OPERATOR, 0, "-x", syntax);
+        assertTrue(syntax.functions().stream().map(FunctionDef::name).noneMatch(List.of("re", "sin")::contains));
+        assertTrue(syntax.functions().stream().map(FunctionDef::name).anyMatch("cos"::equals));
+    }
+
+    @Test
+    void aNameThatWasLeftOutIsFree() {
+        final FunctionDef function = FunctionDef.of("i", 1, args -> -args[0]);
+        final IllegalArgumentException clash = assertThrows(IllegalArgumentException.class,
+                () -> Syntax.builder().function(function).build());
+        assertTrue(clash.getMessage().contains("without(\"i\")"), clash.getMessage());
+        assertParses("2 i", "i(2)", Syntax.builder().without("i").function(function).build());
+
+        assertThrows(IllegalArgumentException.class, () -> Syntax.builder().variable("re").build());
+        assertParses("re", "re", Syntax.builder().without("re").variable("re").build());
+
+        final ConstantDef constant = new ConstantDef("arg", 7, context -> null);
+        assertThrows(IllegalArgumentException.class, () -> Syntax.builder().constant(constant).build());
+        assertParses("arg", "arg", Syntax.builder().without("arg").constant(constant).build());
+    }
+
+    @Test
+    void onlyBuiltinsCanBeLeftOut() {
+        final IllegalArgumentException e =
+                assertThrows(IllegalArgumentException.class, () -> Syntax.builder().without("sine"));
+        assertEquals("There is nothing built-in named 'sine'", e.getMessage());
+        assertThrows(IllegalArgumentException.class, () -> Syntax.builder().without("≤"));
+    }
+
+    @Test
+    void whatWasAddedIsNotLeftOut() {
+        final Syntax syntax = Syntax.builder().without("sqrt", "+")
+                .function(FunctionDef.of("sqrt", 1, args -> 0))
+                .operator(ParserTest.infix("+", Fixity.INFIX_LEFT, OperatorDef.PRECEDENCE_ADDITION))
+                .build();
+        assertParses("4 sqrt 1 +", "sqrt(4) + 1", syntax);
+    }
+
+    @Test
     void theUsualBuilderStillStartsWithEverything() {
         assertParses("x sin pi + 2 ^", "(sin(x) + pi)^2", Syntax.builder().variable("x").build());
         assertThrows(IllegalArgumentException.class, () -> Syntax.builder().variable("sin").build());

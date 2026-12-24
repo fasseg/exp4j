@@ -18,6 +18,7 @@ package net.objecthunter.exp4j.syntax;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +42,8 @@ public final class Syntax {
     private final Map<String, OperatorDef> trailingOperators;
     private final Map<String, FunctionDef> functions;
     private final Map<String, ConstantDef> constants;
+    /** Built-in names and symbols that are left out. */
+    private final Set<String> removed;
     private final Set<String> variableSet;
     private final List<String> variables;
     private final boolean implicitMultiplication;
@@ -54,6 +57,7 @@ public final class Syntax {
         this.trailingOperators = Map.copyOf(builder.trailingOperators);
         this.functions = Map.copyOf(builder.functions);
         this.constants = Map.copyOf(builder.constants);
+        this.removed = Set.copyOf(builder.removed);
         this.variableSet = Set.copyOf(builder.variables);
         this.variables = List.copyOf(builder.variables);
         this.implicitMultiplication = builder.implicitMultiplication;
@@ -148,7 +152,8 @@ public final class Syntax {
 
     private <T> Optional<T> find(final String name, final Map<String, T> additions, final Map<String, T> builtin) {
         final T addition = additions.get(name);
-        return Optional.ofNullable(addition != null || !withBuiltins ? addition : builtin.get(name));
+        final boolean onlyAdditions = addition != null || !withBuiltins || removed.contains(name);
+        return Optional.ofNullable(onlyAdditions ? addition : builtin.get(name));
     }
 
     /** A constant, unless a variable of the same name hides it. */
@@ -157,7 +162,14 @@ public final class Syntax {
     }
 
     public Collection<FunctionDef> functions() {
-        final Map<String, FunctionDef> all = new HashMap<>(withBuiltins ? Builtins.FUNCTIONS_BY_NAME : Map.of());
+        final Map<String, FunctionDef> all = new HashMap<>();
+        if (withBuiltins) {
+            Builtins.FUNCTIONS_BY_NAME.forEach((name, function) -> {
+                if (!removed.contains(name)) {
+                    all.put(name, function);
+                }
+            });
+        }
         all.putAll(functions);
         return List.copyOf(all.values());
     }
@@ -176,15 +188,23 @@ public final class Syntax {
     }
 
     private void rejectClash(final String name) {
-        if (function(name).isPresent() && (isVariable(name) || constant(name).isPresent())) {
+        if (function(name).isEmpty()) {
+            return;
+        }
+        if (isVariable(name)) {
             throw new IllegalArgumentException("A variable can not have the same name as a function [" + name + "]");
+        }
+        if (constant(name).isPresent()) {
+            throw new IllegalArgumentException("A constant can not have the same name as a function [" + name
+                    + "]. A built-in one can be left out with without(\"" + name + "\")");
         }
     }
 
     /** The distinct precedences of all infix and prefix operators, weakest first. */
     SortedSet<Integer> precedences() {
         final SortedSet<Integer> precedences = new TreeSet<>();
-        final Collection<OperatorDef> builtin = withBuiltins ? Builtins.OPERATORS : List.of();
+        final Collection<OperatorDef> builtin = !withBuiltins ? List.of() : Builtins.OPERATORS.stream()
+                .filter(operator -> !removed.contains(operator.symbol())).toList();
         Stream.of(builtin, prefixOperators.values(), trailingOperators.values())
                 .flatMap(Collection::stream)
                 .filter(operator -> operator.fixity() != Fixity.POSTFIX)
@@ -201,6 +221,7 @@ public final class Syntax {
         private final Map<String, OperatorDef> trailingOperators = new HashMap<>();
         private final Map<String, FunctionDef> functions = new HashMap<>();
         private final Map<String, ConstantDef> constants = new HashMap<>();
+        private final Set<String> removed = new HashSet<>();
         private final Set<String> variables = new LinkedHashSet<>();
         private final boolean withBuiltins;
         private boolean implicitMultiplication = true;
@@ -276,6 +297,27 @@ public final class Syntax {
         public Builder builtinConstants(final String... names) {
             for (final String name : names) {
                 constants.put(name, builtin(Builtins.CONSTANTS_BY_NAME, name, "constant"));
+            }
+            return this;
+        }
+
+        /**
+         * Leaves out built-in operators, functions and constants of a builder that started with everything, for
+         * example {@code without("i", "re")} to keep these names free. A symbol leaves out the operator in every
+         * place it has.
+         *
+         * @throws IllegalArgumentException if nothing built-in has that name or symbol
+         */
+        public Builder without(final String... names) {
+            for (final String name : names) {
+                final boolean known = Builtins.FUNCTIONS_BY_NAME.containsKey(name)
+                        || Builtins.CONSTANTS_BY_NAME.containsKey(name)
+                        || Builtins.PREFIX_OPERATORS.containsKey(name)
+                        || Builtins.TRAILING_OPERATORS.containsKey(name);
+                if (!known) {
+                    throw new IllegalArgumentException("There is nothing built-in named '" + name + "'");
+                }
+                removed.add(name);
             }
             return this;
         }

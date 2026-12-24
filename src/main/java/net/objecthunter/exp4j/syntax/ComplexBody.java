@@ -32,22 +32,6 @@ public interface ComplexBody {
      * @param label the name for the message if an argument is not real
      */
     static ComplexBody ofReal(final String label, final DoubleBody body) {
-        return new RealOnly(label, body);
-    }
-
-    record RealOnly(String label, DoubleBody body) implements ComplexBody {
-
-        /** @throws ArithmeticException if an argument is not real */
-        @Override
-        public Complex apply(final Complex... args) {
-            final double[] reals = new double[args.length];
-            for (int i = 0; i < args.length; i++) {
-                if (!args[i].isReal()) {
-                    throw new ArithmeticException("'" + label + "' needs real numbers, but got " + args[i]);
-                }
-                reals[i] = args[i].re();
-            }
-            return Complex.of(body.apply(reals));
-        }
+        return new RealOnlyBody(label, body);
     }
 }

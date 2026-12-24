@@ -14,7 +14,11 @@
  * limitations under the License.
  */
 /**
- * Complex numbers in {@code double} precision: the value type {@link net.objecthunter.exp4j.complex.Complex} and the
- * elementary functions in {@link net.objecthunter.exp4j.complex.ComplexMath}, using nothing but the JDK.
+ * Complex numbers, using nothing but the JDK. In {@code double} precision: the value type
+ * {@link net.objecthunter.exp4j.complex.Complex} and the elementary functions in
+ * {@link net.objecthunter.exp4j.complex.ComplexMath}. In any precision:
+ * {@link net.objecthunter.exp4j.complex.DecimalComplex} and
+ * {@link net.objecthunter.exp4j.complex.DecimalComplexMath}, which build on
+ * {@link net.objecthunter.exp4j.decimal.DecimalMath}.
  */
 package net.objecthunter.exp4j.complex;

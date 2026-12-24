@@ -23,6 +23,7 @@ import java.util.concurrent.Future;
 
 import static org.junit.Assert.assertEquals;
 
+@SuppressWarnings("deprecation") // The API of 0.4 is tested on purpose
 public class ConcurrencyTests {
 
     @Test

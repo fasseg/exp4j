@@ -15,6 +15,6 @@
  */
 /**
  * From syntax tree to number: a stack machine and a tree walker, each for {@code double}, BigDecimal and complex
- * numbers.
+ * numbers in both precisions.
  */
 package net.objecthunter.exp4j.eval;

@@ -42,7 +42,7 @@ public final class DoubleStackEvaluator implements DoubleEvaluator {
     private final DoubleBody[] calls;
     private final int[] argumentCounts;
 
-    /** @throws UnsupportedOperationException if the program uses a constant that is not real, such as i */
+    /** @throws IllegalArgumentException if the program uses a constant that is not real, such as i */
     public DoubleStackEvaluator(final Program program) {
         final int length = program.instructions().size();
         this.program = program;

@@ -22,6 +22,7 @@ import java.util.Arrays;
 
 import static org.junit.Assert.*;
 
+@SuppressWarnings("deprecation") // The API of 0.4 is tested on purpose
 public class FunctionsTest {
     @Test(expected = IllegalArgumentException.class)
     public void testFunctionNameNull() {

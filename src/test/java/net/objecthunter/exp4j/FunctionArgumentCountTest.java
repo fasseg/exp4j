@@ -31,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Functions of the 0.4 API that take a varying number of arguments.
  */
+@SuppressWarnings("deprecation") // The API of 0.4 is tested on purpose
 class FunctionArgumentCountTest {
 
     private static final Function SUM = new Function("sum", 1, Function.UNLIMITED) {
@@ -95,7 +96,6 @@ class FunctionArgumentCountTest {
     }
 
     @Test
-    @SuppressWarnings("deprecation")
     void aRangeIsReadWithTheNewGetters() {
         assertEquals(1, PERCENTAGE.getMinArguments());
         assertEquals(2, PERCENTAGE.getMaxArguments());
@@ -104,7 +104,6 @@ class FunctionArgumentCountTest {
     }
 
     @Test
-    @SuppressWarnings("deprecation")
     void aFixedCountIsARangeOfOneNumber() {
         final Function pow = Functions.getBuiltinFunction("pow");
         assertEquals(2, pow.getNumArguments());
@@ -116,7 +115,6 @@ class FunctionArgumentCountTest {
     void anOverriddenNumberOfArgumentsStillCounts() {
         final Function three = new Function("three", 1) {
             @Override
-            @SuppressWarnings("deprecation")
             public int getNumArguments() {
                 return 3;
             }

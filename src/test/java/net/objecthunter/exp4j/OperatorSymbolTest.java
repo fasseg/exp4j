@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Operators of the 0.4 API with symbols outside the fixed list of earlier versions.
  */
+@SuppressWarnings("deprecation") // The API of 0.4 is tested on purpose
 class OperatorSymbolTest {
 
     private static Operator atMost(final String symbol) {

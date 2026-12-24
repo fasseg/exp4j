@@ -24,6 +24,7 @@ import java.util.Date;
 import static org.junit.Assert.assertTrue;
 
 
+@SuppressWarnings("deprecation") // The API of 0.4 is tested on purpose
 public class ExpressionValidateTest {
 
     /**

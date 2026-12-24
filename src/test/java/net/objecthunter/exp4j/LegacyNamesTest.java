@@ -15,18 +15,24 @@
  */
 package net.objecthunter.exp4j;
 
+import net.objecthunter.exp4j.function.Function;
+import net.objecthunter.exp4j.function.Functions;
+import net.objecthunter.exp4j.syntax.FunctionDef;
 import net.objecthunter.exp4j.syntax.Syntax;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The 0.4 API keeps the names it had: what was added later stays free for variables.
  */
+@SuppressWarnings("deprecation") // The API of 0.4 is tested on purpose
 class LegacyNamesTest {
 
     @Test
@@ -45,6 +51,43 @@ class LegacyNamesTest {
         final IllegalArgumentException e =
                 assertThrows(IllegalArgumentException.class, () -> new ExpressionBuilder(source).build());
         assertTrue(e.getMessage().startsWith("Unknown function or variable"), e.getMessage());
+    }
+
+    @Test
+    void lettersNextToEachOtherAreStillMultiplied() {
+        final Expression expression = new ExpressionBuilder("re(x) + im(x)").variables("r", "i", "m", "x").build()
+                .setVariable("r", 2).setVariable("i", 5).setVariable("m", 7).setVariable("x", 3);
+        assertEquals(2 * Math.E * 3 + 5 * 7 * 3, expression.evaluate());
+    }
+
+    @Test
+    void theyCanBeNamesOfCustomFunctions() {
+        final Function negate = new Function("i", 1) {
+            @Override
+            public double apply(final double... args) {
+                return -args[0];
+            }
+        };
+        assertEquals(-2d, new ExpressionBuilder("i(2)").function(negate).build().evaluate());
+    }
+
+    /** Fails for a new built-in function that was not kept out of the 0.4 API. */
+    @Test
+    void theBuiltinFunctionsAreThoseOfVersion05() {
+        int count = 0;
+        for (final FunctionDef function : Syntax.standard().functions()) {
+            final String call = function.name() + "(0.5" + ", 0.5".repeat(function.minArity() - 1) + ")";
+            if (Functions.getBuiltinFunction(function.name()) == null) {
+                assertThrows(IllegalArgumentException.class, () -> new ExpressionBuilder(call).build(), call);
+            } else {
+                new ExpressionBuilder(call).build().evaluate();
+                count++;
+            }
+        }
+        assertEquals(31, count);
+        assertNull(Functions.getBuiltinFunction("re"));
+        assertNull(Functions.getBuiltinFunction("conj"));
+        assertNotNull(Functions.getBuiltinFunction("sin"));
     }
 
     @Test

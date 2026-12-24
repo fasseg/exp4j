@@ -30,6 +30,7 @@ import java.util.concurrent.Future;
 import static java.lang.Math.*;
 import static org.junit.Assert.*;
 
+@SuppressWarnings("deprecation") // The API of 0.4 is tested on purpose
 public class ExpressionBuilderTest {
 
     @Test

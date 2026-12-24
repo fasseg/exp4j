@@ -1,7 +1,7 @@
 # exp4j
 
-exp4j evaluates mathematical expressions in Java: in `double`, with as many digits as you like, or with complex
-numbers.
+exp4j evaluates mathematical expressions in Java: with real or complex numbers, in `double` or with as many digits
+as you like.
 
 ```java
 final double result = Formula.parse("3 sin(y) - 2/(x - 2)", "x", "y")
@@ -10,7 +10,7 @@ final double result = Formula.parse("3 sin(y) - 2/(x - 2)", "x", "y")
 ```
 
 - **One small jar, no dependencies.** Even the `BigDecimal` versions of `sin`, `exp` and `log` are written from scratch.
-- **Three kinds of numbers.** Fast `double`, [arbitrary precision](https://en.wikipedia.org/wiki/Arbitrary-precision_arithmetic) with `BigDecimal`, or [complex numbers](https://en.wikipedia.org/wiki/Complex_number).
+- **Four kinds of numbers.** Real or [complex](https://en.wikipedia.org/wiki/Complex_number), each in fast `double` or in [arbitrary precision](https://en.wikipedia.org/wiki/Arbitrary-precision_arithmetic) with `BigDecimal`.
 - **Made for learning.** Three parsers and two evaluators to compare, with access to every step in between.
 
 > [!NOTE]
@@ -22,7 +22,7 @@ final double result = Formula.parse("3 sin(y) - 2/(x - 2)", "x", "y")
 - [Getting started](#getting-started)
 - [Command line](#command-line)
 - [Expression reference](#expression-reference)
-- [The three modes](#the-three-modes)
+- [The four modes](#the-four-modes)
 - [Examples](#examples)
   - [Evaluating](#evaluating)
   - [Precision](#precision)
@@ -65,7 +65,7 @@ System.out.println(formula.toDecimal(new MathContext(50)).evaluate(new BigDecima
 8.3333333333333333333333333333333333333333333333333
 ```
 
-`formula.toComplex()` calculates with [complex numbers](#complex-numbers).
+`formula.toComplex()` and `formula.toDecimalComplex(context)` calculate with [complex numbers](#complex-numbers).
 
 ## Command line
 
@@ -78,6 +78,8 @@ $ java -jar exp4j.jar --precision 50 "2 sin(x)" x=0.1
 0.19966683329365630461362839682124405397983077603596
 $ java -jar exp4j.jar --complex "sqrt(-4) + (1 + 2i)^2"
 -3.0 + 6.0i
+$ java -jar exp4j.jar --complex --precision 30 "sqrt(-2) + (1 + 2i)^2"
+-3 + 5.41421356237309504880168872421i
 ```
 
 <details>
@@ -125,7 +127,7 @@ Error: Mismatched parentheses: unexpected ']' at position 10
 | Option | Meaning |
 |---|---|
 | `--precision N` | Calculate with `BigDecimal` and N digits |
-| `--complex` | Calculate with complex numbers. A value is written like an expression: `z=1+2i` |
+| `--complex` | Calculate with complex numbers: in `double`, or together with `--precision N` in N digits. A value is written like an expression: `z=1+2i` |
 | `--parser NAME` | `pratt` (default), `shunting-yard` or `recursive-descent` |
 | `--evaluator NAME` | `stack` (default) or `tree` |
 | `--explain` | Show tokens, postfix form, syntax tree and stack steps |
@@ -181,26 +183,34 @@ From strongest to weakest, following the usual
 
 </details>
 
-## The three modes
+## The four modes
 
-| | `toDouble()` | `toDecimal(context)` | `toComplex()` |
-|---|---|---|---|
-| Result | `double` | `BigDecimal` | [`Complex`](src/main/java/net/objecthunter/exp4j/complex/Complex.java) |
-| Precision | [about 16 digits](https://en.wikipedia.org/wiki/Double-precision_floating-point_format) | as requested, 34 digits by default | about 16 digits |
-| `0.1+0.2` | 0.30000000000000004 | 0.3 | 0.30000000000000004 |
-| `sqrt(-1)` | NaN | `ArithmeticException` | `i` |
-| `log(0)` | -Infinity | `ArithmeticException` | -Infinity |
-| `1/0`, `1%0` | `ArithmeticException` | `ArithmeticException` | `ArithmeticException` |
-| `2i` | refused | refused | `2i` |
+| | `toDouble()` | `toDecimal(context)` | `toComplex()` | `toDecimalComplex(context)` |
+|---|---|---|---|---|
+| Result | `double` | `BigDecimal` | [`Complex`](src/main/java/net/objecthunter/exp4j/complex/Complex.java) | [`DecimalComplex`](src/main/java/net/objecthunter/exp4j/complex/DecimalComplex.java) |
+| Precision | [about 16 digits](https://en.wikipedia.org/wiki/Double-precision_floating-point_format) | as requested, 34 digits by default | about 16 digits | as requested, 34 digits by default |
+| `0.1+0.2` | 0.30000000000000004 | 0.3 | 0.30000000000000004 | 0.3 |
+| `sqrt(-1)` | NaN | `ArithmeticException` | 1.0i | 1i |
+| `log(0)` | -Infinity | `ArithmeticException` | -Infinity | `ArithmeticException` |
+| `1/0`, `1%0` | `ArithmeticException` | `ArithmeticException` | `ArithmeticException` | `ArithmeticException` |
+| `2i` | `IllegalArgumentException` | `IllegalArgumentException` | 2.0i | 2i |
 
-`BigDecimal` mode calculates with 10 extra digits and rounds once at the end, so `1/3*3` is 1. That does not make it
-exact: `sin(pi)` is tiny but not 0, because π is rounded.
+The modes with `BigDecimal` calculate with 10 extra digits and round once at the end, so `1/3*3` is 1. That does not
+make them exact: `sin(pi)` is tiny but not 0, because π is rounded.
 
-Complex mode continues `double` mode. Wherever `double` mode has a result, complex mode gives the same one. Where
-`double` mode gives NaN because no real number fits, complex mode gives the complex result.
+Complex mode continues `double` mode. Every built-in operator and function gives the `double` result for real
+numbers. Where that is NaN because no real number fits, it gives the complex result.
 
-- `i` is the imaginary unit: `2i`, `3 - 2i`, `i^2`. A variable named `i` hides it. `toDouble()` and `toDecimal()`
-  refuse an expression that uses it.
+In the same way `toDecimalComplex` continues `BigDecimal` mode. It gives the `BigDecimal` result for real numbers,
+and the complex result where `BigDecimal` mode fails because no real number fits. What has no value at all, such as
+`log(0)`, still fails.
+
+The following holds for both complex modes:
+
+- `i` is the imaginary unit: `2i`, `3 - 2i`, `i^2`. The name is reserved: `toComplex()` and `toDecimalComplex()`
+  refuse a syntax with a variable, a function or another constant named `i` with an `IllegalArgumentException`.
+- In the modes for real numbers a variable named `i` hides the constant, and `toDouble()` and `toDecimal()` refuse
+  an expression that uses the constant.
 - A function with several possible values returns the
   [principal value](https://en.wikipedia.org/wiki/Principal_value): `sqrt(-4)` is `2i` and `log(-1)` is `πi`.
 - `cbrt(-8)` is -2 as in `double` mode, but `(-8)^(1/3)` is the principal root `1 + 1.732i`.
@@ -455,6 +465,27 @@ log(-1) = 3.141592653589793i
 </details>
 
 <details>
+<summary>Calculate with complex numbers in any precision</summary>
+
+```java
+final MathContext context = new MathContext(40);
+
+for (final String source : List.of("sqrt(-2)", "i^i", "(1 + i)^20", "(1 + 2i) / 3", "log(-1)")) {
+    System.out.println(source + " = " + Formula.parse(source).toDecimalComplex(context).evaluate());
+}
+```
+
+```text
+sqrt(-2) = 1.414213562373095048801688724209698078570i
+i^i = 0.2078795763507619085469556198349787700339
+(1 + i)^20 = -1024
+(1 + 2i) / 3 = 0.3333333333333333333333333333333333333333 + 0.6666666666666666666666666666666666666667i
+log(-1) = 3.141592653589793238462643383279502884197i
+```
+
+</details>
+
+<details>
 <summary>Solve a quadratic equation</summary>
 
 The same formula has no result in `double` mode if the roots are not real.
@@ -490,6 +521,23 @@ System.out.println(Formula.parse("re(z) + im(z)", "z").toComplex().evaluate(new 
 -1.0 + 2.0i
 -1.0 2.0 2.23606797749979 2.0344439357957027
 7.0
+```
+
+A [`DecimalComplex`](src/main/java/net/objecthunter/exp4j/complex/DecimalComplex.java) has `BigDecimal` parts, and
+`abs` and `arg` take the precision:
+
+```java
+final DecimalComplex z = Formula.parse("(3 + 4i) / (1 - 2i)").toDecimalComplex().evaluate();
+
+System.out.println(z);
+System.out.println(z.re() + " " + z.im() + " " + z.abs(MathContext.DECIMAL64) + " " + z.arg(MathContext.DECIMAL64));
+System.out.println(z.toComplex());
+```
+
+```text
+-1 + 2i
+-1 2 2.236067977499790 2.034443935795703
+-1.0 + 2.0i
 ```
 
 </details>
@@ -561,6 +609,35 @@ try {
 'twice' needs real numbers, but got 1.0i
 ```
 
+`toDecimalComplex` works the same way with a `decimalComplexBody`. Without one it uses the `BigDecimal` body, for
+real numbers only:
+
+```java
+final Syntax syntax = Syntax.builder()
+        .function(FunctionDef.builder()
+                .name("norm")
+                .doubleBody(args -> args[0] * args[0])
+                .decimalComplexBody((context, args) ->
+                        DecimalComplex.of(args[0].multiply(args[0].conjugate(), context).re()))
+                .build())
+        .function(FunctionDef.of("twice", 1,
+                args -> 2 * args[0],
+                (context, args) -> args[0].multiply(BigDecimal.TWO, context)))
+        .build();
+
+System.out.println(Formula.parse("norm(3 + 4i) + twice(1)", syntax).toDecimalComplex().evaluate());
+try {
+    Formula.parse("twice(i)", syntax).toDecimalComplex().evaluate();
+} catch (final ArithmeticException e) {
+    System.out.println(e.getMessage());
+}
+```
+
+```text
+27
+'twice' needs real numbers, but got 1i
+```
+
 </details>
 
 <details>
@@ -578,6 +655,23 @@ System.out.println(ComplexMath.pow(Complex.I, 2));
 -1.0
 ```
 
+[`DecimalComplexMath`](src/main/java/net/objecthunter/exp4j/complex/DecimalComplexMath.java) has the same functions
+for any precision:
+
+```java
+final MathContext context = new MathContext(30);
+
+System.out.println(new DecimalComplex(BigDecimal.ONE, BigDecimal.TWO).multiply(DecimalComplex.I, context));
+System.out.println(DecimalComplexMath.sqrt(DecimalComplex.of(new BigDecimal(-2)), context));
+System.out.println(DecimalComplexMath.pow(DecimalComplex.I, DecimalComplex.I, context));
+```
+
+```text
+-2 + 1i
+1.41421356237309504880168872421i
+0.207879576350761908546955619835
+```
+
 </details>
 
 ### Extending
@@ -586,7 +680,7 @@ System.out.println(ComplexMath.pow(Complex.I, 2));
 <summary>Add a function</summary>
 
 The second body is for `BigDecimal` mode. It is optional; without it, `toDecimal` fails instead of quietly using
-`double`. In complex mode such a function takes real numbers; it can also get a
+`double`. In the complex modes such a function takes real numbers; it can also get a
 [body for complex numbers](#complex-numbers).
 
 ```java
@@ -759,6 +853,23 @@ try {
 ```text
 5.0
 UNKNOWN_NAME: Unknown function or variable 'sin' at pos 0 in expression 'sin(x)^2'
+```
+
+</details>
+
+<details>
+<summary>Leave out a built-in name</summary>
+
+`without` removes built-in functions, constants and operators by name, for example to use the name for a variable.
+
+```java
+final Syntax syntax = Syntax.builder().without("re", "im").variables("re", "im").build();
+
+System.out.println(Formula.parse("sqrt(re^2 + im^2)", syntax).toDouble().evaluate(3, 4));
+```
+
+```text
+5.0
 ```
 
 </details>
@@ -1001,7 +1112,7 @@ flowchart LR
     parser -->|syntax tree| program[Program]
     parser -->|syntax tree| walk[Tree walk]
     program -->|postfix form| stack[Stack machine]
-    stack --> result([double, BigDecimal or Complex])
+    stack --> result([double, BigDecimal, Complex or DecimalComplex])
     walk --> result
 ```
 
@@ -1074,6 +1185,11 @@ The JDK has `sqrt` and whole-number powers for `BigDecimal`, but no `sin`, `exp`
 | `sqrt`, `cbrt` | [Integer roots](https://en.wikipedia.org/wiki/Integer_square_root); [Newton's method](https://en.wikipedia.org/wiki/Newton%27s_method) for `cbrt` |
 | `x^y` | [Repeated squaring](https://en.wikipedia.org/wiki/Exponentiation_by_squaring) for whole `y`, otherwise `exp(y log(x))` |
 
+The functions for complex numbers in
+[`DecimalComplexMath`](src/main/java/net/objecthunter/exp4j/complex/DecimalComplexMath.java) are built from these
+real ones, for example `exp(x + yi) = exp(x) (cos(y) + i sin(y))`. They are calculated with extra digits and
+rounded once. Where two terms nearly cancel, as in `ln|z|` for `|z|` close to 1, the sum is taken exactly.
+
 <details>
 <summary>How the last digit is made right</summary>
 
@@ -1098,11 +1214,27 @@ which is called the
 
 ## Coming from 0.4
 
-The old classes still work, in `double` precision, on top of the new code. [CHANGELOG.md](CHANGELOG.md) lists the
-differences.
+The old classes still work, in `double` precision, on top of the new code, but they are deprecated. Their Javadoc
+names the replacement of each class and method. [CHANGELOG.md](CHANGELOG.md) lists the differences.
+
+| 0.4 | Now |
+|---|---|
+| `new ExpressionBuilder(text).variables("x").build()` | `Formula.parse(text, "x").toDouble()` |
+| `.function(…)`, `.operator(…)`, `.implicitMultiplication(…)` | the same methods of `Syntax.builder()`, then `Formula.parse(text, syntax)` |
+| `expression.setVariable("x", 2).evaluate()` | `formula.evaluate(2)` or `formula.evaluate(Map.of("x", 2d))` |
+| `expression.validate()` | `Formula.parse` throws a `SyntaxException` with a kind and a position |
+| `expression.evaluateAsync(executor)` | `executor.submit(() -> formula.evaluate(2))` |
+| `new Function("max", 2) {…}` | `FunctionDef.of("max", 2, args -> …)` |
+| `new Operator("%", 1, true, precedence) {…}` | `OperatorDef.builder()` with a `Fixity` for the place of the operator |
+| `Functions.getBuiltinFunction("sin")` | `Syntax.standard().function("sin")` |
+| `Operators.getBuiltinOperator('+', 2)` | `Syntax.standard().trailingOperator("+")` |
+
+In the new API `i`, `re`, `im`, `arg` and `conj` are built-in names. `Syntax.builder().without(…)` leaves them out.
 
 <details>
 <summary>Variables and validation</summary>
+
+Before:
 
 ```java
 final Expression expression = new ExpressionBuilder("3 * sin(y) - 2 / (x - 2)")
@@ -1121,10 +1253,39 @@ System.out.println(expression.setVariable("y", 3.14).evaluate());
 
 An `Expression` can be changed, so do not share it between threads.
 
+Now:
+
+```java
+final DoubleFormula formula = Formula.parse("3 * sin(y) - 2 / (x - 2)", "x", "y").toDouble();
+
+try {
+    formula.evaluate(Map.of("x", 2.3));
+} catch (final IllegalArgumentException e) {
+    System.out.println(e.getMessage());
+}
+System.out.println(formula.evaluate(2.3, 3.14));
+
+try {
+    Formula.parse("3 * sin(y) - 2 / (x - 2", "x", "y");
+} catch (final SyntaxException e) {
+    System.out.println(e.kind() + " at " + e.position() + ": " + e.getMessage());
+}
+```
+
+```text
+No value has been set for variable 'y'
+-6.66188870791721
+MISMATCHED_BRACKETS at 17: Mismatched parentheses: '(' is never closed, opened at position 17
+```
+
+A `DoubleFormula` can not be changed, so it can be shared between threads.
+
 </details>
 
 <details>
 <summary>Custom functions and operators</summary>
+
+Before:
 
 ```java
 final Function max = new Function("max", 2) {
@@ -1148,6 +1309,27 @@ System.out.println(new ExpressionBuilder("max(20, 30) * 50%").function(max).oper
 ```
 
 A `Function` can also take a varying number of arguments: `new Function("sum", 1, Function.UNLIMITED)`.
+
+Now:
+
+```java
+final FunctionDef max = FunctionDef.of("max", 2, args -> Math.max(args[0], args[1]));
+final OperatorDef percent = OperatorDef.builder()
+        .symbol("%")
+        .fixity(Fixity.POSTFIX)
+        .precedence(OperatorDef.PRECEDENCE_POWER + 1)
+        .doubleBody(args -> args[0] / 100)
+        .build();
+final Syntax syntax = Syntax.builder().function(max).operator(percent).build();
+
+System.out.println(Formula.parse("max(20, 30) * 50%", syntax).toDouble().evaluate());
+```
+
+```text
+15.0
+```
+
+A varying number of arguments is `FunctionDef.builder().name("sum").arity(1, FunctionDef.UNLIMITED)`.
 
 </details>
 

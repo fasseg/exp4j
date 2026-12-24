@@ -16,7 +16,9 @@
 package net.objecthunter.exp4j.cli;
 
 import net.objecthunter.exp4j.complex.Complex;
+import net.objecthunter.exp4j.complex.DecimalComplex;
 import net.objecthunter.exp4j.eval.ComplexStackEvaluator;
+import net.objecthunter.exp4j.eval.DecimalComplexStackEvaluator;
 import net.objecthunter.exp4j.eval.DecimalStackEvaluator;
 import net.objecthunter.exp4j.eval.DoubleStackEvaluator;
 import net.objecthunter.exp4j.eval.Instruction;
@@ -111,12 +113,36 @@ final class Explanation {
         return text.append(NEW_LINE).toString();
     }
 
+    /** Shows the intermediate results rounded to the requested precision. */
+    static String decimalComplexSteps(final Formula formula, final Map<String, DecimalComplex> values,
+                                      final MathContext context) {
+        final StringBuilder text = header();
+        final DecimalComplex[] slots =
+                formula.variables().stream().map(values::get).toArray(DecimalComplex[]::new);
+        new DecimalComplexStackEvaluator(formula.program(), Formula.workingContext(context)).trace(slots,
+                (instruction, stack) -> appendStep(text, instruction,
+                        stack.stream().map(value -> format(value.round(context))).toList()));
+        return text.append(NEW_LINE).toString();
+    }
+
     private static StringBuilder header() {
         return new StringBuilder("Stack after each step:").append(NEW_LINE);
     }
 
     private static void appendStep(final StringBuilder text, final Instruction instruction, final List<String> stack) {
         text.append(String.format("  %-16s %s", instruction, String.join("  ", stack))).append(NEW_LINE);
+    }
+
+    /** {@code 3}, {@code 2i} or {@code 3 - 2i}, with the parts as {@link #format(BigDecimal)} writes them. */
+    static String format(final DecimalComplex value) {
+        if (value.isReal()) {
+            return format(value.re());
+        }
+        final String im = format(value.im().abs()) + "i";
+        if (value.re().signum() == 0) {
+            return value.im().signum() < 0 ? "-" + im : im;
+        }
+        return format(value.re()) + (value.im().signum() < 0 ? " - " : " + ") + im;
     }
 
     /** Without trailing zeros, and with an exponent only if the number would need many zeros. */

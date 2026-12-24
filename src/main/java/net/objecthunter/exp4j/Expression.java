@@ -35,9 +35,14 @@ import java.util.concurrent.Future;
 
 /**
  * An expression in {@code double} precision with settable variables. Not thread-safe because of
- * {@link #setVariable}; see {@link net.objecthunter.exp4j.formula.Formula} for the immutable API with BigDecimal
- * support.
+ * {@link #setVariable}.
+ *
+ * @deprecated use a {@link net.objecthunter.exp4j.formula.DoubleFormula} from
+ * {@link net.objecthunter.exp4j.formula.Formula#toDouble()}. It takes the values of the variables as arguments of
+ * {@code evaluate}, so it is immutable and thread-safe. A {@link net.objecthunter.exp4j.formula.Formula} also
+ * calculates with BigDecimal and complex numbers.
  */
+@Deprecated
 public class Expression {
 
     /** The constants are variables here, so that they can be changed. */
@@ -67,7 +72,9 @@ public class Expression {
      * Creates a new expression that is a copy of the existing one.
      *
      * @param existing the expression to copy
+     * @deprecated a {@link net.objecthunter.exp4j.formula.DoubleFormula} is immutable, so it needs no copy
      */
+    @Deprecated
     public Expression(final Expression existing) {
         this.syntax = existing.syntax;
         this.usedSlots = existing.usedSlots;
@@ -130,6 +137,11 @@ public class Expression {
         }
     }
 
+    /**
+     * @deprecated pass the values to {@link net.objecthunter.exp4j.formula.DoubleFormula#evaluate(double...)} or
+     * {@link net.objecthunter.exp4j.formula.DoubleFormula#evaluate(Map)}
+     */
+    @Deprecated
     public Expression setVariable(final String name, final double value) {
         this.checkVariableName(name);
         final int slot = this.syntax.variables().indexOf(name);
@@ -146,6 +158,10 @@ public class Expression {
         }
     }
 
+    /**
+     * @deprecated use {@link net.objecthunter.exp4j.formula.DoubleFormula#evaluate(Map)}
+     */
+    @Deprecated
     public Expression setVariables(final Map<String, Double> variables) {
         for (final Map.Entry<String, Double> v : variables.entrySet()) {
             this.setVariable(v.getKey(), v.getValue());
@@ -157,13 +173,19 @@ public class Expression {
      * Forget all variable values. The constants get their original values back.
      *
      * @return this expression
+     * @deprecated a {@link net.objecthunter.exp4j.formula.DoubleFormula} keeps no values
      */
+    @Deprecated
     public Expression clearVariables() {
         Arrays.fill(this.assigned, false);
         CONSTANTS.forEach(this::setVariable);
         return this;
     }
 
+    /**
+     * @deprecated {@link net.objecthunter.exp4j.formula.Formula#variables()} has the declared variables
+     */
+    @Deprecated
     public Set<String> getVariableNames() {
         final Set<String> names = new HashSet<>();
         for (final int slot : this.usedSlots) {
@@ -172,6 +194,12 @@ public class Expression {
         return names;
     }
 
+    /**
+     * @deprecated {@link net.objecthunter.exp4j.formula.Formula#parse(String, String...)} reports a problem in the
+     * expression with a {@link net.objecthunter.exp4j.syntax.SyntaxException} that has a kind and a position, and
+     * {@link net.objecthunter.exp4j.formula.DoubleFormula#evaluate(Map)} reports a missing value
+     */
+    @Deprecated
     public ValidationResult validate(final boolean checkVariablesSet) {
         final List<String> errors = new ArrayList<>(0);
         if (checkVariablesSet) {
@@ -190,14 +218,30 @@ public class Expression {
         return errors.isEmpty() ? ValidationResult.SUCCESS : new ValidationResult(false, errors);
     }
 
+    /**
+     * @deprecated {@link net.objecthunter.exp4j.formula.Formula#parse(String, String...)} reports a problem in the
+     * expression with a {@link net.objecthunter.exp4j.syntax.SyntaxException} that has a kind and a position, and
+     * {@link net.objecthunter.exp4j.formula.DoubleFormula#evaluate(Map)} reports a missing value
+     */
+    @Deprecated
     public ValidationResult validate() {
         return validate(true);
     }
 
+    /**
+     * @deprecated a {@link net.objecthunter.exp4j.formula.DoubleFormula} can be shared between threads:
+     * {@code executor.submit(() -> formula.evaluate(values))}
+     */
+    @Deprecated
     public Future<Double> evaluateAsync(final ExecutorService executor) {
         return executor.submit(this::evaluate);
     }
 
+    /**
+     * @deprecated use {@link net.objecthunter.exp4j.formula.DoubleFormula#evaluate(double...)} or
+     * {@link net.objecthunter.exp4j.formula.DoubleFormula#evaluate(Map)}
+     */
+    @Deprecated
     public double evaluate() {
         if (this.problem != null) {
             throw new IllegalArgumentException(this.problem.getMessage(), this.problem);

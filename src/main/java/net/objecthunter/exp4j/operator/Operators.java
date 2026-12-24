@@ -23,7 +23,11 @@ import java.util.Optional;
 
 /**
  * Class representing the builtin operators available for use in expressions
+ *
+ * @deprecated use {@link Syntax#prefixOperator(String)} and {@link Syntax#trailingOperator(String)} of
+ * {@link Syntax#standard()}
  */
+@Deprecated
 public abstract class Operators {
 
     /**
@@ -32,7 +36,10 @@ public abstract class Operators {
      * @param symbol       the symbol of the operator
      * @param numArguments 1 for the sign operators, anything else for the binary operators
      * @return an Operator instance, or null if there is none
+     * @deprecated use {@link Syntax#prefixOperator(String)} for a sign and
+     * {@link Syntax#trailingOperator(String)} for the other operators, both of {@link Syntax#standard()}
      */
+    @Deprecated
     public static Operator getBuiltinOperator(final char symbol, final int numArguments) {
         final Syntax syntax = Syntax.standard();
         final String text = String.valueOf(symbol);

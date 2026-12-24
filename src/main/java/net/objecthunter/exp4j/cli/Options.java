@@ -65,9 +65,6 @@ final class Options {
         if (options.expression == null && !options.help) {
             throw new UsageException("No expression given");
         }
-        if (options.complex && options.precision.isPresent()) {
-            throw new UsageException("--complex calculates in double precision and can not be used with --precision");
-        }
         return options;
     }
 
@@ -135,12 +132,12 @@ final class Options {
         return explain;
     }
 
-    /** Whether to calculate with complex numbers. */
+    /** Whether to calculate with complex numbers; in {@code double} precision unless there is a precision. */
     boolean complex() {
         return complex;
     }
 
-    /** The number of digits in BigDecimal mode; empty for {@code double} mode. */
+    /** The number of digits to calculate with BigDecimal; empty for {@code double} precision. */
     OptionalInt precision() {
         return precision;
     }

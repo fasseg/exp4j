@@ -26,19 +26,23 @@ import net.objecthunter.exp4j.syntax.Syntax;
 import java.util.*;
 
 /**
- * Factory class for {@link Expression} instances. This class is the main API entrypoint. Users should create new
- * {@link Expression} instances using this factory class.
+ * Factory class for {@link Expression} instances: the entry point of the API of exp4j 0.4.
+ *
+ * @deprecated use {@link net.objecthunter.exp4j.formula.Formula#parse(String, String...) Formula.parse}, with a
+ * {@link Syntax} from {@link Syntax#builder()} for custom functions and operators. A formula is immutable and
+ * thread-safe, and it also calculates with BigDecimal and complex numbers.
+ * <pre>{@code
+ * // new ExpressionBuilder("3 * x + y").variables("x", "y").build().setVariable("x", 2).setVariable("y", 1).evaluate()
+ * Formula.parse("3 * x + y", "x", "y").toDouble().evaluate(2, 1)
+ * }</pre>
+ * There, {@code i}, {@code re}, {@code im}, {@code arg} and {@code conj} are built-in names, unless they are left
+ * out with {@link Syntax.Builder#without(String...)}.
  */
+@Deprecated
 public class ExpressionBuilder {
 
-    /** The built-in operators of 0.5. */
-    private static final String[] BUILTIN_OPERATORS = {"+", "-", "*", "/", "÷", "%", "^"};
-
-    /** The built-in functions of 0.5. */
-    private static final String[] BUILTIN_FUNCTIONS = {
-        "abs", "signum", "ceil", "floor", "sqrt", "cbrt", "exp", "expm1", "log", "log1p", "log2", "log10", "logb",
-        "pow", "sin", "cos", "tan", "csc", "sec", "cot", "asin", "acos", "atan", "sinh", "cosh", "tanh", "csch",
-        "sech", "coth", "toradian", "todegree"};
+    /** Built-in names that came after 0.5. Here they stay free for variables and functions. */
+    private static final String[] NAMES_AFTER_05 = {"i", "re", "im", "arg", "conj"};
 
     private final String expression;
 
@@ -54,7 +58,10 @@ public class ExpressionBuilder {
      * Create a new ExpressionBuilder instance and initialize it with a given expression string.
      *
      * @param expression the expression to be parsed
+     * @deprecated use {@link net.objecthunter.exp4j.formula.Formula#parse(String, String...)} or
+     * {@link net.objecthunter.exp4j.formula.Formula#parse(String, Syntax)}
      */
+    @Deprecated
     public ExpressionBuilder(String expression) {
         if (expression == null || expression.trim().length() == 0) {
             throw new IllegalArgumentException("Expression can not be empty");
@@ -70,7 +77,9 @@ public class ExpressionBuilder {
      *
      * @param function the custom {@link net.objecthunter.exp4j.function.Function} implementation that should be available for use in the expression.
      * @return the ExpressionBuilder instance
+     * @deprecated use {@link Syntax.Builder#function(FunctionDef)}
      */
+    @Deprecated
     public ExpressionBuilder function(Function function) {
         this.userFunctions.put(function.getName(), function);
         return this;
@@ -81,7 +90,9 @@ public class ExpressionBuilder {
      *
      * @param functions the custom {@link net.objecthunter.exp4j.function.Function} implementations
      * @return the ExpressionBuilder instance
+     * @deprecated use {@link Syntax.Builder#function(FunctionDef)}
      */
+    @Deprecated
     public ExpressionBuilder functions(Function... functions) {
         for (Function f : functions) {
             this.userFunctions.put(f.getName(), f);
@@ -94,7 +105,9 @@ public class ExpressionBuilder {
      *
      * @param functions A {@link java.util.List} of custom {@link net.objecthunter.exp4j.function.Function} implementations
      * @return the ExpressionBuilder instance
+     * @deprecated use {@link Syntax.Builder#function(FunctionDef)}
      */
+    @Deprecated
     public ExpressionBuilder functions(List<Function> functions) {
         for (Function f : functions) {
             this.userFunctions.put(f.getName(), f);
@@ -107,7 +120,10 @@ public class ExpressionBuilder {
      *
      * @param variableNames the variables used in the expression
      * @return the ExpressionBuilder instance
+     * @deprecated name the variables in {@link net.objecthunter.exp4j.formula.Formula#parse(String, String...)}, or use
+     * {@link Syntax.Builder#variables(String...)}
      */
+    @Deprecated
     public ExpressionBuilder variables(Set<String> variableNames) {
         this.variableNames.addAll(variableNames);
         return this;
@@ -118,7 +134,10 @@ public class ExpressionBuilder {
      *
      * @param variableNames the variables used in the expression
      * @return the ExpressionBuilder instance
+     * @deprecated name the variables in {@link net.objecthunter.exp4j.formula.Formula#parse(String, String...)}, or use
+     * {@link Syntax.Builder#variables(String...)}
      */
+    @Deprecated
     public ExpressionBuilder variables(String... variableNames) {
         Collections.addAll(this.variableNames, variableNames);
         return this;
@@ -129,12 +148,19 @@ public class ExpressionBuilder {
      *
      * @param variableName the variable used in the expression
      * @return the ExpressionBuilder instance
+     * @deprecated name the variables in {@link net.objecthunter.exp4j.formula.Formula#parse(String, String...)}, or use
+     * {@link Syntax.Builder#variables(String...)}
      */
+    @Deprecated
     public ExpressionBuilder variable(String variableName) {
         this.variableNames.add(variableName);
         return this;
     }
 
+    /**
+     * @deprecated use {@link Syntax.Builder#implicitMultiplication(boolean)}
+     */
+    @Deprecated
     public ExpressionBuilder implicitMultiplication(boolean enabled) {
         this.implicitMultiplication = enabled;
         return this;
@@ -145,7 +171,9 @@ public class ExpressionBuilder {
      *
      * @param operator the custom {@link net.objecthunter.exp4j.operator.Operator} to add
      * @return the ExpressionBuilder instance
+     * @deprecated use {@link Syntax.Builder#operator(OperatorDef)}
      */
+    @Deprecated
     public ExpressionBuilder operator(Operator operator) {
         this.checkOperatorSymbol(operator);
         this.userOperators.put(operator.getSymbol(), operator);
@@ -166,7 +194,9 @@ public class ExpressionBuilder {
      *
      * @param operators the set of custom {@link net.objecthunter.exp4j.operator.Operator} implementations to add
      * @return the ExpressionBuilder instance
+     * @deprecated use {@link Syntax.Builder#operator(OperatorDef)}
      */
+    @Deprecated
     public ExpressionBuilder operator(Operator... operators) {
         for (Operator o : operators) {
             this.operator(o);
@@ -179,7 +209,9 @@ public class ExpressionBuilder {
      *
      * @param operators the {@link java.util.List} of custom {@link net.objecthunter.exp4j.operator.Operator} implementations to add
      * @return the ExpressionBuilder instance
+     * @deprecated use {@link Syntax.Builder#operator(OperatorDef)}
      */
+    @Deprecated
     public ExpressionBuilder operator(List<Operator> operators) {
         for (Operator o : operators) {
             this.operator(o);
@@ -191,12 +223,13 @@ public class ExpressionBuilder {
      * Build the {@link Expression} instance using the custom operators and functions set.
      *
      * @return an {@link Expression} instance which can be used to evaluate the result of the expression
+     * @deprecated use {@link net.objecthunter.exp4j.formula.Formula#parse(String, Syntax)} and
+     * {@link net.objecthunter.exp4j.formula.Formula#toDouble()}
      */
+    @Deprecated
     public Expression build() {
-        // Not everything in Syntax.builder(): names added after 0.5, such as i, stay free for variables
-        final Syntax.Builder syntax = Syntax.emptyBuilder()
-                .builtinOperators(BUILTIN_OPERATORS)
-                .builtinFunctions(BUILTIN_FUNCTIONS)
+        final Syntax.Builder syntax = Syntax.builder()
+                .without(NAMES_AFTER_05)
                 .implicitMultiplication(this.implicitMultiplication);
         Expression.CONSTANTS.keySet().forEach(syntax::variable);
         // Other names could be declared in 0.4, but never matched anything

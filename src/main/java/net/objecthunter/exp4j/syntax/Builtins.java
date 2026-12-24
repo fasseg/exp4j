@@ -17,6 +17,8 @@ package net.objecthunter.exp4j.syntax;
 
 import net.objecthunter.exp4j.complex.Complex;
 import net.objecthunter.exp4j.complex.ComplexMath;
+import net.objecthunter.exp4j.complex.DecimalComplex;
+import net.objecthunter.exp4j.complex.DecimalComplexMath;
 import net.objecthunter.exp4j.decimal.DecimalConstants;
 import net.objecthunter.exp4j.decimal.DecimalMath;
 
@@ -35,8 +37,9 @@ import java.util.stream.Stream;
 /**
  * The operators, functions and constants every expression can use.
  * <p>
- * Complex mode continues {@code double} mode: real arguments give the {@code double} result, and the complex
- * implementation only answers where that is NaN, as for {@code sqrt(-1)}.
+ * Complex mode continues {@code double} mode: for real arguments each of them gives the {@code double} result, and
+ * the complex implementation only answers where that is NaN, as for {@code sqrt(-1)}. In the same way the complex
+ * BigDecimal mode continues BigDecimal mode: it answers where that has no result.
  */
 final class Builtins {
 
@@ -55,40 +58,62 @@ final class Builtins {
         BigDecimal apply(BigDecimal a, BigDecimal b, MathContext context);
     }
 
+    @FunctionalInterface
+    private interface DecimalComplexFunction {
+        DecimalComplex apply(DecimalComplex z, MathContext context);
+    }
+
+    @FunctionalInterface
+    private interface DecimalComplexOperator {
+        DecimalComplex apply(DecimalComplex a, DecimalComplex b, MathContext context);
+    }
+
     /** The implementations of something that takes one number. */
-    private record UnaryVersions(DoubleUnaryOperator real, DecimalFunction decimal, UnaryOperator<Complex> complex) {
+    private record UnaryVersions(DoubleUnaryOperator real, DecimalFunction decimal, UnaryOperator<Complex> complex,
+                                 DecimalComplexFunction decimalComplex) {
     }
 
     /** The implementations of something that takes two numbers. */
     private record BinaryVersions(DoubleBinaryOperator real, DecimalOperator decimal,
-                                  BinaryOperator<Complex> complex) {
+                                  BinaryOperator<Complex> complex, DecimalComplexOperator decimalComplex) {
     }
 
-    private static final BinaryVersions POWER = new BinaryVersions(Math::pow, DecimalMath::pow, ComplexMath::pow);
+    private static final BinaryVersions POWER = new BinaryVersions(
+            Math::pow, DecimalMath::pow, ComplexMath::pow, DecimalComplexMath::pow);
 
-    private static final UnaryVersions SIN = new UnaryVersions(Math::sin, DecimalMath::sin, ComplexMath::sin);
-    private static final UnaryVersions COS = new UnaryVersions(Math::cos, DecimalMath::cos, ComplexMath::cos);
-    private static final UnaryVersions TAN = new UnaryVersions(Math::tan, DecimalMath::tan, ComplexMath::tan);
-    private static final UnaryVersions SINH = new UnaryVersions(Math::sinh, DecimalMath::sinh, ComplexMath::sinh);
-    private static final UnaryVersions COSH = new UnaryVersions(Math::cosh, DecimalMath::cosh, ComplexMath::cosh);
-    private static final UnaryVersions TANH = new UnaryVersions(Math::tanh, DecimalMath::tanh, ComplexMath::tanh);
+    private static final UnaryVersions SIN = new UnaryVersions(
+            Math::sin, DecimalMath::sin, ComplexMath::sin, DecimalComplexMath::sin);
+    private static final UnaryVersions COS = new UnaryVersions(
+            Math::cos, DecimalMath::cos, ComplexMath::cos, DecimalComplexMath::cos);
+    private static final UnaryVersions TAN = new UnaryVersions(
+            Math::tan, DecimalMath::tan, ComplexMath::tan, DecimalComplexMath::tan);
+    private static final UnaryVersions SINH = new UnaryVersions(
+            Math::sinh, DecimalMath::sinh, ComplexMath::sinh, DecimalComplexMath::sinh);
+    private static final UnaryVersions COSH = new UnaryVersions(
+            Math::cosh, DecimalMath::cosh, ComplexMath::cosh, DecimalComplexMath::cosh);
+    private static final UnaryVersions TANH = new UnaryVersions(
+            Math::tanh, DecimalMath::tanh, ComplexMath::tanh, DecimalComplexMath::tanh);
 
     static final OperatorDef MULTIPLICATION = infix("*", Fixity.INFIX_LEFT, OperatorDef.PRECEDENCE_MULTIPLICATION,
-            new BinaryVersions((a, b) -> a * b, (a, b, mc) -> a.multiply(b, mc), Complex::multiply));
+            new BinaryVersions(
+                    (a, b) -> a * b, (a, b, mc) -> a.multiply(b, mc), Complex::multiply, DecimalComplex::multiply));
 
     static final OperatorDef DIVISION = infix("/", Fixity.INFIX_LEFT, OperatorDef.PRECEDENCE_MULTIPLICATION,
             new BinaryVersions(
                     (a, b) -> a / nonZero(b, DIVISION_BY_ZERO),
                     (a, b, mc) -> a.divide(nonZero(b, DIVISION_BY_ZERO), mc),
-                    (a, b) -> a.divide(nonZero(b, DIVISION_BY_ZERO))));
+                    (a, b) -> a.divide(nonZero(b, DIVISION_BY_ZERO)),
+                    (a, b, mc) -> a.divide(nonZero(b, DIVISION_BY_ZERO), mc)));
 
     static final List<OperatorDef> OPERATORS = List.of(
             MULTIPLICATION,
             DIVISION,
             infix("+", Fixity.INFIX_LEFT, OperatorDef.PRECEDENCE_ADDITION,
-                    new BinaryVersions(Double::sum, (a, b, mc) -> a.add(b, mc), Complex::add)),
+                    new BinaryVersions(Double::sum, (a, b, mc) -> a.add(b, mc), Complex::add, DecimalComplex::add)),
             infix("-", Fixity.INFIX_LEFT, OperatorDef.PRECEDENCE_ADDITION,
-                    new BinaryVersions((a, b) -> a - b, (a, b, mc) -> a.subtract(b, mc), Complex::subtract)),
+                    new BinaryVersions(
+                            (a, b) -> a - b, (a, b, mc) -> a.subtract(b, mc), Complex::subtract,
+                            DecimalComplex::subtract)),
             // The remainder is for real numbers only
             OperatorDef.builder()
                     .symbol("%").fixity(Fixity.INFIX_LEFT).precedence(OperatorDef.PRECEDENCE_MULTIPLICATION)
@@ -96,28 +121,45 @@ final class Builtins {
                     .decimalBody((mc, args) -> remainder(args[0], args[1]))
                     .build(),
             infix("^", Fixity.INFIX_RIGHT, OperatorDef.PRECEDENCE_POWER, POWER),
-            prefix("-", new UnaryVersions(a -> -a, (x, mc) -> x.negate(), Complex::negate)),
-            prefix("+", new UnaryVersions(a -> a, (x, mc) -> x, z -> z)));
+            prefix("-", new UnaryVersions(a -> -a, (x, mc) -> x.negate(), Complex::negate, (z, mc) -> z.negate())),
+            prefix("+", new UnaryVersions(a -> a, (x, mc) -> x, z -> z, (z, mc) -> z)));
 
     static final List<FunctionDef> FUNCTIONS = List.of(
-            function("abs", new UnaryVersions(Math::abs, (x, mc) -> x.abs(), z -> Complex.of(z.abs()))),
+            function("abs", new UnaryVersions(
+                    Math::abs, (x, mc) -> x.abs(), z -> Complex.of(z.abs()),
+                    // A real number is not rounded, as in BigDecimal mode
+                    (z, mc) -> DecimalComplex.of(z.isReal() ? z.re().abs() : z.abs(mc)))),
             function("signum", new UnaryVersions(
-                    Builtins::signum, (x, mc) -> BigDecimal.valueOf(x.signum()), ComplexMath::signum)),
+                    Builtins::signum, (x, mc) -> BigDecimal.valueOf(x.signum()), ComplexMath::signum,
+                    DecimalComplexMath::signum)),
             realOnly("ceil", Math::ceil, (x, mc) -> toInteger(x, RoundingMode.CEILING)),
             realOnly("floor", Math::floor, (x, mc) -> toInteger(x, RoundingMode.FLOOR)),
-            function("sqrt", new UnaryVersions(Math::sqrt, DecimalMath::sqrt, ComplexMath::sqrt)),
+            function("sqrt", new UnaryVersions(
+                    Math::sqrt, DecimalMath::sqrt, ComplexMath::sqrt, DecimalComplexMath::sqrt)),
             // Math.cbrt has a result for every real number, so cbrt(-8) is -2 in complex mode too
-            function("cbrt", new UnaryVersions(Math::cbrt, DecimalMath::cbrt, ComplexMath::cbrt)),
-            function("exp", new UnaryVersions(Math::exp, DecimalMath::exp, ComplexMath::exp)),
-            function("expm1", new UnaryVersions(Math::expm1, DecimalMath::expm1, ComplexMath::expm1)),
-            function("log", new UnaryVersions(Math::log, DecimalMath::ln, ComplexMath::log)),
-            function("log1p", new UnaryVersions(Math::log1p, DecimalMath::log1p, ComplexMath::log1p)),
-            function("log2", new UnaryVersions(Builtins::log2, DecimalMath::log2, ComplexMath::log2)),
-            function("log10", new UnaryVersions(Math::log10, DecimalMath::log10, ComplexMath::log10)),
+            function("cbrt", new UnaryVersions(
+                    Math::cbrt, DecimalMath::cbrt, ComplexMath::cbrt,
+                    // As in BigDecimal mode, the root of a negative number is the real one and not the principal one
+                    (z, mc) -> z.isReal()
+                            ? DecimalComplex.of(DecimalMath.cbrt(z.re(), mc))
+                            : DecimalComplexMath.cbrt(z, mc))),
+            function("exp", new UnaryVersions(
+                    Math::exp, DecimalMath::exp, ComplexMath::exp, DecimalComplexMath::exp)),
+            function("expm1", new UnaryVersions(
+                    Math::expm1, DecimalMath::expm1, ComplexMath::expm1, DecimalComplexMath::expm1)),
+            function("log", new UnaryVersions(
+                    Math::log, DecimalMath::ln, ComplexMath::log, DecimalComplexMath::log)),
+            function("log1p", new UnaryVersions(
+                    Math::log1p, DecimalMath::log1p, ComplexMath::log1p, DecimalComplexMath::log1p)),
+            function("log2", new UnaryVersions(
+                    Builtins::log2, DecimalMath::log2, ComplexMath::log2, DecimalComplexMath::log2)),
+            function("log10", new UnaryVersions(
+                    Math::log10, DecimalMath::log10, ComplexMath::log10, DecimalComplexMath::log10)),
             function("logb", new BinaryVersions(
                     (base, x) -> Math.log(x) / Math.log(base),
                     DecimalMath::logb,
-                    (base, x) -> ComplexMath.log(x).divide(ComplexMath.log(base)))),
+                    (base, x) -> ComplexMath.log(x).divide(ComplexMath.log(base)),
+                    DecimalComplexMath::logb)),
             function("pow", POWER),
             function("sin", SIN),
             function("cos", COS),
@@ -125,9 +167,12 @@ final class Builtins {
             reciprocal("csc", "cosecant", SIN),
             reciprocal("sec", "secant", COS),
             reciprocal("cot", "cotangent", TAN),
-            function("asin", new UnaryVersions(Math::asin, DecimalMath::asin, ComplexMath::asin)),
-            function("acos", new UnaryVersions(Math::acos, DecimalMath::acos, ComplexMath::acos)),
-            function("atan", new UnaryVersions(Math::atan, DecimalMath::atan, ComplexMath::atan)),
+            function("asin", new UnaryVersions(
+                    Math::asin, DecimalMath::asin, ComplexMath::asin, DecimalComplexMath::asin)),
+            function("acos", new UnaryVersions(
+                    Math::acos, DecimalMath::acos, ComplexMath::acos, DecimalComplexMath::acos)),
+            function("atan", new UnaryVersions(
+                    Math::atan, DecimalMath::atan, ComplexMath::atan, DecimalComplexMath::atan)),
             function("sinh", SINH),
             function("cosh", COSH),
             function("tanh", TANH),
@@ -135,16 +180,25 @@ final class Builtins {
             reciprocal("sech", "hyperbolic secant", COSH),
             reciprocal("coth", "hyperbolic cotangent", TANH),
             function("toradian", new UnaryVersions(Math::toRadians, DecimalMath::toRadians,
-                    z -> new Complex(Math.toRadians(z.re()), Math.toRadians(z.im())))),
+                    z -> new Complex(Math.toRadians(z.re()), Math.toRadians(z.im())),
+                    (z, mc) -> new DecimalComplex(
+                            DecimalMath.toRadians(z.re(), mc), DecimalMath.toRadians(z.im(), mc)))),
             function("todegree", new UnaryVersions(Math::toDegrees, DecimalMath::toDegrees,
-                    z -> new Complex(Math.toDegrees(z.re()), Math.toDegrees(z.im())))),
-            function("re", new UnaryVersions(x -> x, (x, mc) -> x, z -> Complex.of(z.re()))),
-            function("im", new UnaryVersions(x -> 0d, (x, mc) -> BigDecimal.ZERO, z -> Complex.of(z.im()))),
+                    z -> new Complex(Math.toDegrees(z.re()), Math.toDegrees(z.im())),
+                    (z, mc) -> new DecimalComplex(
+                            DecimalMath.toDegrees(z.re(), mc), DecimalMath.toDegrees(z.im(), mc)))),
+            function("re", new UnaryVersions(
+                    x -> x, (x, mc) -> x, z -> Complex.of(z.re()), (z, mc) -> DecimalComplex.of(z.re()))),
+            function("im", new UnaryVersions(
+                    x -> Double.isNaN(x) ? x : 0d, (x, mc) -> BigDecimal.ZERO, z -> Complex.of(z.im()),
+                    (z, mc) -> z.isReal() ? DecimalComplex.ZERO : DecimalComplex.of(z.im()))),
             function("arg", new UnaryVersions(
                     Builtins::arg,
                     (x, mc) -> x.signum() < 0 ? DecimalConstants.pi(mc) : BigDecimal.ZERO,
-                    z -> Complex.of(z.arg()))),
-            function("conj", new UnaryVersions(x -> x, (x, mc) -> x, Complex::conjugate)));
+                    z -> Complex.of(z.arg()),
+                    (z, mc) -> DecimalComplex.of(z.arg(mc)))),
+            function("conj", new UnaryVersions(
+                    x -> x, (x, mc) -> x, Complex::conjugate, (z, mc) -> z.isReal() ? z : z.conjugate())));
 
     static final List<ConstantDef> CONSTANTS = List.of(
             new ConstantDef("pi", Math.PI, DecimalConstants::pi),
@@ -185,6 +239,7 @@ final class Builtins {
                 .doubleBody(DoubleBody.binary(versions.real()))
                 .decimalBody((mc, args) -> versions.decimal().apply(args[0], args[1], mc))
                 .complexBody(complexBody(versions))
+                .decimalComplexBody((mc, args) -> versions.decimalComplex().apply(args[0], args[1], mc))
                 .build();
     }
 
@@ -194,6 +249,7 @@ final class Builtins {
                 .doubleBody(DoubleBody.unary(versions.real()))
                 .decimalBody((mc, args) -> versions.decimal().apply(args[0], mc))
                 .complexBody(complexBody(versions))
+                .decimalComplexBody((mc, args) -> versions.decimalComplex().apply(args[0], mc))
                 .build();
     }
 
@@ -203,6 +259,7 @@ final class Builtins {
                 .doubleBody(DoubleBody.unary(versions.real()))
                 .decimalBody((mc, args) -> versions.decimal().apply(args[0], mc))
                 .complexBody(complexBody(versions))
+                .decimalComplexBody((mc, args) -> versions.decimalComplex().apply(args[0], mc))
                 .build();
     }
 
@@ -212,6 +269,7 @@ final class Builtins {
                 .doubleBody(DoubleBody.binary(versions.real()))
                 .decimalBody((mc, args) -> versions.decimal().apply(args[0], args[1], mc))
                 .complexBody(complexBody(versions))
+                .decimalComplexBody((mc, args) -> versions.decimalComplex().apply(args[0], args[1], mc))
                 .build();
     }
 
@@ -227,34 +285,38 @@ final class Builtins {
         return function(name, new UnaryVersions(
                 x -> 1d / nonZero(of.real().applyAsDouble(x), problem),
                 (x, mc) -> BigDecimal.ONE.divide(nonZero(of.decimal().apply(x, mc), problem), mc),
-                z -> nonZero(of.complex().apply(z), problem).reciprocal()));
+                z -> nonZero(of.complex().apply(z), problem).reciprocal(),
+                (z, mc) -> nonZero(of.decimalComplex().apply(z, mc), problem).reciprocal(mc)));
     }
 
     /** Gives the {@code double} result for a real argument, unless that is NaN. */
     private static ComplexBody complexBody(final UnaryVersions versions) {
         return args -> {
             final Complex z = args[0];
-            if (z.isReal()) {
-                final double result = versions.real().applyAsDouble(z.re());
-                if (!Double.isNaN(result)) {
-                    return Complex.of(result);
-                }
+            if (!z.isReal()) {
+                return versions.complex().apply(z);
             }
-            return versions.complex().apply(z);
+            final double result = versions.real().applyAsDouble(z.re());
+            return Double.isNaN(result) ? realIfNaN(versions.complex().apply(z)) : Complex.of(result);
         };
     }
 
     /** Gives the {@code double} result for real arguments, unless that is NaN. */
     private static ComplexBody complexBody(final BinaryVersions versions) {
         return args -> {
-            if (args[0].isReal() && args[1].isReal()) {
-                final double result = versions.real().applyAsDouble(args[0].re(), args[1].re());
-                if (!Double.isNaN(result)) {
-                    return Complex.of(result);
-                }
+            if (!args[0].isReal() || !args[1].isReal()) {
+                return versions.complex().apply(args[0], args[1]);
             }
-            return versions.complex().apply(args[0], args[1]);
+            final double result = versions.real().applyAsDouble(args[0].re(), args[1].re());
+            return Double.isNaN(result)
+                    ? realIfNaN(versions.complex().apply(args[0], args[1]))
+                    : Complex.of(result);
         };
+    }
+
+    /** Where there is no complex result either, as for infinity times zero, the NaN stays a real number. */
+    private static Complex realIfNaN(final Complex z) {
+        return z.isNaN() ? Complex.of(Double.NaN) : z;
     }
 
     private static double nonZero(final double value, final String problem) {
@@ -278,6 +340,13 @@ final class Builtins {
         return value;
     }
 
+    private static DecimalComplex nonZero(final DecimalComplex value, final String problem) {
+        if (value.isZero()) {
+            throw new ArithmeticException(problem);
+        }
+        return value;
+    }
+
     private static double signum(final double x) {
         return x > 0 ? 1 : x < 0 ? -1 : 0;
     }
@@ -290,7 +359,8 @@ final class Builtins {
     private static double log2(final double x) {
         // Powers of two are exact; the quotient below can be one rounding error off
         final int exponent = Math.getExponent(x);
-        return x == Math.scalb(1d, exponent) ? exponent : Math.log(x) / Math.log(2d);
+        final boolean powerOfTwo = exponent <= Double.MAX_EXPONENT && x == Math.scalb(1d, exponent);
+        return powerOfTwo ? exponent : Math.log(x) / Math.log(2d);
     }
 
     private static BigDecimal remainder(final BigDecimal dividend, final BigDecimal divisor) {

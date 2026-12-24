@@ -50,4 +50,10 @@ public sealed interface Applicable permits OperatorDef, FunctionDef {
 
     /** Empty if this definition has no complex implementation. Complex mode then accepts real arguments only. */
     Optional<ComplexBody> complexBody();
+
+    /**
+     * Empty if this definition has no implementation for complex numbers with BigDecimal parts. That mode then uses
+     * the BigDecimal implementation and accepts real arguments only.
+     */
+    Optional<DecimalComplexBody> decimalComplexBody();
 }

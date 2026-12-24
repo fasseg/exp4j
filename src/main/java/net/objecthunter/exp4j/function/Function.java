@@ -20,12 +20,19 @@ import net.objecthunter.exp4j.syntax.FunctionDef;
 
 /**
  * A class representing a Function which can be used in an expression
+ *
+ * @deprecated use a {@link FunctionDef}, which can also have an implementation for BigDecimal and for complex
+ * numbers, and add it with {@link net.objecthunter.exp4j.syntax.Syntax.Builder#function(FunctionDef)}:
+ * {@code FunctionDef.of("max", 2, args -> Math.max(args[0], args[1]))}
  */
+@Deprecated
 public abstract class Function {
 
     /**
      * As the largest number of arguments: any number
+     * @deprecated use {@link FunctionDef#UNLIMITED}
      */
+    @Deprecated
     public static final int UNLIMITED = FunctionDef.UNLIMITED;
 
     private final String name;
@@ -42,7 +49,9 @@ public abstract class Function {
      *
      * @param name         the name of the Function
      * @param numArguments the number of arguments the function takes
+     * @deprecated use {@link FunctionDef#of(String, int, net.objecthunter.exp4j.syntax.DoubleBody)}
      */
+    @Deprecated
     public Function(final String name, final int numArguments) {
         this(name, numArguments, numArguments);
     }
@@ -53,7 +62,9 @@ public abstract class Function {
      * @param name         the name of the Function
      * @param minArguments the smallest number of arguments the function takes
      * @param maxArguments the largest number of arguments the function takes, or {@link #UNLIMITED}
+     * @deprecated use {@link FunctionDef#builder()} with {@link FunctionDef.Builder#arity(int, int)}
      */
+    @Deprecated
     public Function(final String name, final int minArguments, final int maxArguments) {
         if (minArguments < 0) {
             throw new IllegalArgumentException("The number of function arguments can not be less than 0 for '" +
@@ -75,7 +86,9 @@ public abstract class Function {
      * Create a new Function with a given name that takes a single argument
      *
      * @param name the name of the Function
+     * @deprecated use {@link FunctionDef#of(String, int, net.objecthunter.exp4j.syntax.DoubleBody)}
      */
+    @Deprecated
     public Function(final String name) {
         this(name, 1);
     }
@@ -84,7 +97,9 @@ public abstract class Function {
      * Get the name of the Function
      *
      * @return the name
+     * @deprecated use {@link FunctionDef#name()}
      */
+    @Deprecated
     public String getName() {
         return name;
     }
@@ -105,7 +120,9 @@ public abstract class Function {
      * Get the smallest number of arguments for this function
      *
      * @return the smallest number of arguments
+     * @deprecated use {@link FunctionDef#minArity()}
      */
+    @Deprecated
     public int getMinArguments() {
         return getNumArguments();
     }
@@ -115,7 +132,9 @@ public abstract class Function {
      * {@link #getMinArguments()} has to keep the two consistent.
      *
      * @return the largest number of arguments, or {@link #UNLIMITED}
+     * @deprecated use {@link FunctionDef#maxArity()}
      */
+    @Deprecated
     public int getMaxArguments() {
         // A fixed number follows the smallest one, which subclasses could always override
         return maxArguments == numArguments ? getMinArguments() : maxArguments;
@@ -126,7 +145,9 @@ public abstract class Function {
      *
      * @param args the set of arguments used for calculating the function
      * @return the result of the function evaluation
+     * @deprecated use {@link FunctionDef#doubleBody()}
      */
+    @Deprecated
     public abstract double apply(double... args);
 
     /**
@@ -150,6 +171,10 @@ public abstract class Function {
         return chars;
     }
 
+    /**
+     * @deprecated use {@link FunctionDef#isValidName(String)}
+     */
+    @Deprecated
     public static boolean isValidFunctionName(final String name) {
         return FunctionDef.isValidName(name);
     }

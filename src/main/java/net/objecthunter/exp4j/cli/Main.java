@@ -16,6 +16,9 @@
 package net.objecthunter.exp4j.cli;
 
 import net.objecthunter.exp4j.complex.Complex;
+import net.objecthunter.exp4j.complex.DecimalComplex;
+import net.objecthunter.exp4j.formula.ComplexFormula;
+import net.objecthunter.exp4j.formula.DecimalComplexFormula;
 import net.objecthunter.exp4j.formula.Formula;
 import net.objecthunter.exp4j.syntax.Syntax;
 import net.objecthunter.exp4j.syntax.SyntaxException;
@@ -40,7 +43,8 @@ public final class Main {
             Usage: java -jar exp4j.jar [options] expression [name=value ...]
 
               --precision N      calculate with BigDecimal and N digits instead of double
-              --complex          calculate with complex numbers: "sqrt(-4)", "(1 + 2i)^2"
+              --complex          calculate with complex numbers: "sqrt(-4)", "(1 + 2i)^2";
+                                 together with --precision they have N digits
               --parser NAME      pratt (default), shunting-yard or recursive-descent
               --evaluator NAME   stack (default) or tree
               --explain          show tokens, syntax tree, postfix form and stack steps
@@ -77,7 +81,7 @@ public final class Main {
         } catch (final ExpressionException e) {
             err.println(e.getMessage());
             return EXPRESSION_ERROR;
-        } catch (final ArithmeticException | IllegalArgumentException | UnsupportedOperationException e) {
+        } catch (final ArithmeticException | IllegalArgumentException e) {
             err.println("Error: " + e.getMessage());
             return EXPRESSION_ERROR;
         }
@@ -100,12 +104,22 @@ public final class Main {
         if (options.explain()) {
             output.append(Explanation.structure(formula));
         }
-        if (options.complex()) {
+        if (options.complex() && options.precision().isPresent()) {
+            final MathContext context = new MathContext(options.precision().getAsInt());
+            // Before the steps, because it refuses a variable named i
+            final DecimalComplexFormula precise = formula.toDecimalComplex(context, options.strategy());
+            final Map<String, DecimalComplex> values = values(options, text -> readDecimalComplex(text, context));
+            if (options.explain()) {
+                output.append(Explanation.decimalComplexSteps(formula, values, context));
+            }
+            output.append(Explanation.format(precise.evaluate(values)));
+        } else if (options.complex()) {
+            final ComplexFormula complex = formula.toComplex(options.strategy());
             final Map<String, Complex> values = values(options, Main::readComplex);
             if (options.explain()) {
                 output.append(Explanation.complexSteps(formula, values));
             }
-            output.append(formula.toComplex(options.strategy()).evaluate(values));
+            output.append(complex.evaluate(values));
         } else if (options.precision().isPresent()) {
             final MathContext context = new MathContext(options.precision().getAsInt());
             final Map<String, BigDecimal> values = values(options, BigDecimal::new);
@@ -138,12 +152,29 @@ public final class Main {
         }
     }
 
-    /** Reads a value such as {@code 2}, {@code -3i} or {@code 1+2i}, which is an expression without variables. */
+    /**
+     * Reads a value such as {@code 2}, {@code -3i} or {@code 1+2i}, which is an expression without variables.
+     *
+     * @throws ArithmeticException if the expression has no value, as {@code 1/0}
+     */
     private static Complex readComplex(final String text) {
         try {
             return Formula.parse(text).toComplex().evaluate();
-        } catch (final SyntaxException | ArithmeticException e) {
-            throw new NumberFormatException(e.getMessage());
+        } catch (final SyntaxException e) {
+            // What double mode reads too, such as NaN and Infinity
+            return Complex.of(Double.parseDouble(text));
+        }
+    }
+
+    /** Like {@link #readComplex}, with all the digits of the text. */
+    private static DecimalComplex readDecimalComplex(final String text, final MathContext context) {
+        try {
+            // No number in the text has more digits than the text has characters, so that none is rounded
+            final int digits = Math.max(text.length(), Formula.workingContext(context).getPrecision());
+            return Formula.parse(text).toDecimalComplex(new MathContext(digits)).evaluate();
+        } catch (final SyntaxException e) {
+            // What BigDecimal mode reads too
+            return DecimalComplex.of(new BigDecimal(text));
         }
     }
 
@@ -154,6 +185,10 @@ public final class Main {
                 values.put(name, reader.apply(text));
             } catch (final NumberFormatException e) {
                 throw new UsageException("The value of " + name + " is not a number: '" + text + "'");
+            } catch (final ArithmeticException e) {
+                // A complex value is an expression, which can be without a result
+                throw new UsageException(
+                        "The value of " + name + " has no result: '" + text + "' (" + e.getMessage() + ")");
             }
         });
         return values;

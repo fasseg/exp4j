@@ -75,6 +75,81 @@ class MainTest {
         assertEquals("-3.0 + 3.0i\n", text(out));
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            NaN       | NaN
+            Infinity  | Infinity
+            -Infinity | -Infinity
+            sqrt(-9)  | 3.0i
+            """)
+    void complexValuesCanBeWhatDoubleModeReads(final String value, final String expected) {
+        assertEquals(Main.OK, run("--complex", "z", "z=" + value));
+        assertEquals(expected + "\n", text(out));
+    }
+
+    @Test
+    void helpWinsOverTheOtherOptions() {
+        assertEquals(Main.OK, run("--complex", "--help", "--precision", "5"));
+        assertTrue(text(out).startsWith("Usage:"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            sqrt(-2)            | 1.41421356237309504880168872421i
+            (1 + 2i)(3 - i)     | 5 + 5i
+            i^2                 | -1
+            2 - 3i              | 2 - 3i
+            -1.50i              | -1.5i
+            1/3                 | 0.333333333333333333333333333333
+            log(-1)             | 3.14159265358979323846264338328i
+            """)
+    void evaluatesWithComplexNumbersOfTheRequestedPrecision(final String expression, final String expected) {
+        assertEquals(Main.OK, run("--complex", "--precision", "30", expression));
+        assertEquals(expected + "\n", text(out));
+        assertEquals("", text(err));
+    }
+
+    @Test
+    void preciseComplexValuesKeepAllTheirDigits() {
+        final String value = "1.2345678901234567890123456789+2i";
+        assertEquals(Main.OK, run("--precision", "40", "--complex", "--evaluator", "tree", "z - 1", "z=" + value));
+        assertEquals("0.2345678901234567890123456789 + 2i\n", text(out));
+    }
+
+    @Test
+    void preciseComplexValuesAreExpressionsOrNumbers() {
+        assertEquals(Main.OK, run("--complex", "--precision", "12", "x + y", "x=sqrt(2)i", "y=+1E+2"));
+        assertEquals("100 + 1.41421356237i\n", text(out));
+    }
+
+    @Test
+    void explainsPreciseComplexSteps() {
+        assertEquals(Main.OK, run("--complex", "--precision", "20", "--explain", "sqrt(x) i", "x=-4"));
+        assertTrue(text(out).contains("""
+                Stack after each step:
+                  load x           -4
+                  apply sqrt/1     2i
+                  push i           2i  1i
+                  apply */2        -2
+
+                -2
+                """), text(out));
+    }
+
+    @Test
+    void thePreciseComplexModeReportsItsErrors() {
+        assertEquals(Main.EXPRESSION_ERROR, run("--complex", "--precision", "20", "floor(1.5 + i)"));
+        assertEquals("Error: 'floor' needs real numbers, but got 1.5 + 1i\n", text(err));
+        err.reset();
+        assertEquals(Main.EXPRESSION_ERROR, run("--complex", "--precision", "20", "2i + 1", "i=3"));
+        assertEquals("Error: In complex mode 'i' is reserved for the imaginary unit: it can not be a variable\n",
+                text(err));
+        err.reset();
+        assertEquals(Main.EXPRESSION_ERROR, run("--complex", "--precision", "20", "log(z - z)", "z=i"));
+        assertEquals("Error: Logarithm is undefined for 0\n", text(err));
+        assertEquals("", text(out));
+    }
+
     @Test
     void explainsComplexSteps() {
         assertEquals(Main.OK, run("--complex", "--explain", "sqrt(x) i", "x=-4"));
@@ -94,6 +169,38 @@ class MainTest {
         assertEquals(Main.EXPRESSION_ERROR, run("2i + 1"));
         assertEquals("Error: The constant 'i' is not a real number: it needs complex mode\n", text(err));
         assertEquals("", text(out));
+    }
+
+    @Test
+    void aVariableNamedIIsRefusedInComplexMode() {
+        assertEquals(Main.OK, run("2i + 1", "i=3"));
+        assertEquals("7.0\n", text(out));
+        assertEquals(Main.EXPRESSION_ERROR, run("--complex", "--explain", "2i + 1", "i=3"));
+        assertEquals("Error: In complex mode 'i' is reserved for the imaginary unit: it can not be a variable\n",
+                text(err));
+        assertEquals("7.0\n", text(out));
+    }
+
+    @Test
+    void aComplexValueWithoutAResultIsReportedWithTheReason() {
+        assertEquals(Main.USAGE_ERROR, run("--complex", "--precision", "20", "z + 1", "z=1/0"));
+        assertTrue(text(err).startsWith("Error: The value of z has no result: '1/0' (Division by zero!)\n"));
+        err.reset();
+        assertEquals(Main.USAGE_ERROR, run("--complex", "z + 1", "z=floor(i)"));
+        assertTrue(text(err).startsWith(
+                "Error: The value of z has no result: 'floor(i)' ('floor' needs real numbers, but got 1.0i)\n"));
+        assertEquals("", text(out));
+    }
+
+    @Test
+    void theReservedNameIsReportedBeforeTheSteps() {
+        assertEquals(Main.EXPRESSION_ERROR, run("--complex", "--precision", "20", "--explain", "1/(i - 3)", "i=3"));
+        assertEquals("Error: In complex mode 'i' is reserved for the imaginary unit: it can not be a variable\n",
+                text(err));
+        err.reset();
+        assertEquals(Main.EXPRESSION_ERROR, run("--complex", "--explain", "1/(i - 3)", "i=3"));
+        assertEquals("Error: In complex mode 'i' is reserved for the imaginary unit: it can not be a variable\n",
+                text(err));
     }
 
     @Test
@@ -149,8 +256,11 @@ class MainTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "--nope 1", "--precision 0 1", "--precision x 1", "--precision", "--parser x 1",
-            "--evaluator x 1", "x x=abc", "1 foo", "1 =3", "1 sin=3", "1 2x=3", "--complex --precision 5 1",
-            "--complex z z=abc", "--complex z z=1+", "--complex z z="})
+            "--evaluator x 1", "x x=abc", "1 foo", "1 =3", "1 sin=3", "1 2x=3", "--complex z z=abc",
+            "--complex z z=1+", "--complex z z=", "--complex --precision 5 z z=abc", "--complex --precision 5 z z=NaN",
+            "--complex --precision 5 z z=1+",
+            "--complex --precision 5 z z=1/0",
+            "--complex z z=floor(i)"})
     void reportsUsageErrors(final String commandLine) {
         final String[] args = commandLine.isEmpty() ? new String[0] : commandLine.split(" ");
         assertEquals(Main.USAGE_ERROR, run(args));

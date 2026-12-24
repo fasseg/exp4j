@@ -5,15 +5,21 @@
 ### Added
 
 - Complex numbers: `Formula.toComplex()` calculates in `double` precision with the new type `Complex`, so that
-  `sqrt(-4)` is `2i`. Wherever `double` mode has a result, complex mode gives the same one. `ComplexMath` has the
+  `sqrt(-4)` is `2i`. Every built-in operator and function gives the `double` result for real numbers, and the
+  complex one where that is NaN. `ComplexMath` has the functions for direct use.
+- Complex numbers in any precision: `Formula.toDecimalComplex(MathContext)` calculates with the new type
+  `DecimalComplex`, which has `BigDecimal` parts. It continues `BigDecimal` mode in the same way: the `BigDecimal`
+  result for real numbers, and the complex one where there is no real result. `DecimalComplexMath` has the
   functions for direct use.
 - The constant `i` and the functions `re`, `im`, `arg` and `conj`.
-- `complexBody` in the builders of `FunctionDef` and `OperatorDef`, and `ConstantDef.ofComplex`. A function or
-  operator without a complex body takes real numbers in complex mode.
-- The command line option `--complex`.
+- `complexBody` and `decimalComplexBody` in the builders of `FunctionDef` and `OperatorDef`, `ConstantDef.ofComplex`
+  and `ConstantDef.decimalComplexValue`. A function or operator without a body for complex numbers takes real
+  numbers in the complex modes.
+- The command line option `--complex`. Together with `--precision N` it calculates with N digits.
 - Functions can take a varying number of arguments: a range such as 1 to 2, or any number. In the new API it is
   `FunctionDef.builder().arity(1, FunctionDef.UNLIMITED)`, in the old one `new Function("sum", 1, Function.UNLIMITED)`.
 - `Applicable.minArity()`, `maxArity()` and `accepts(count)`.
+- `Syntax.builder().without("re", "i")` leaves out built-in functions, constants and operators by name.
 - `Syntax.emptyBuilder()` starts without the built-in operators, functions and constants, so that an expression can
   use only what was added. `builtinOperators`, `builtinFunctions` and `builtinConstants` add built-in ones by name.
 - Operator symbols can use any punctuation or symbol character, for example `≤`, `×` or `°`. Letters, digits and
@@ -25,19 +31,33 @@
 - The record `FunctionDef` has the components `minArity` and `maxArity` instead of `arity`. The method `arity()` still
   exists and returns the smallest number.
 - The record `Instruction.Apply` has the new component `argumentCount`, the number of arguments of the call.
-- The records `FunctionDef` and `OperatorDef` have the new component `complexBody`, and `ConstantDef` has
-  `complexValue`.
+- The records `FunctionDef` and `OperatorDef` have the new components `complexBody` and `decimalComplexBody`, and
+  `ConstantDef` has `complexValue`.
 - The constructors of 0.5.0 still exist for these records. A pattern that takes one of them apart needs the new
   components.
-- `i`, `re`, `im`, `arg` and `conj` are built-in names now. A variable named `i` still works and hides the constant.
-  A variable named `re`, `im`, `arg` or `conj` is refused, as one named `sin` is. An expression that uses `i` without
-  declaring it is no longer refused by `Formula.parse` but by `toDouble()` and `toDecimal()`. The old API with
-  `ExpressionBuilder` is not affected: there all five are still free for variables.
+- `i`, `re`, `im`, `arg` and `conj` are built-in names now. The old API with `ExpressionBuilder` is not affected.
+  With `Formula`:
+  - A variable named `i` still works with `toDouble()` and `toDecimal()` and hides the constant. `toComplex()`
+    and `toDecimalComplex()` refuse it with an `IllegalArgumentException`, because the name is reserved for the
+    imaginary unit there. An expression that uses `i` without declaring it is no longer refused by `Formula.parse`
+    with a `SyntaxException`, but by `toDouble()` and `toDecimal()` with an `IllegalArgumentException`.
+  - A variable or constant named `re`, `im`, `arg` or `conj`, and a function named `i`, is refused, as a variable
+    named `sin` is.
+  - With one-letter variables, `re(x)` used to mean `r*e*x`, and `im(x)` and `arg(x)` likewise. They are calls of
+    the new functions now.
+  - `Syntax.builder().without("i", "re", "im", "arg", "conj")` gives the names of 0.5.0 back.
+
+### Fixed
+
+- `log2` of an infinite number is infinite, not 1024.
 
 ### Deprecated
 
-- `Function.getNumArguments()`. Use `getMinArguments()` and `getMaxArguments()`.
-- `Operator.ALLOWED_OPERATOR_CHARS`, which is no longer the whole set. Use `Operator.isAllowedOperatorChar(char)`.
+- The API of 0.4: `ExpressionBuilder`, `Expression`, `ValidationResult`, `Function`, `Functions`, `Operator` and
+  `Operators`. It keeps working. Use `Formula` with `Syntax`, `FunctionDef` and `OperatorDef`: the Javadoc of each
+  class and method names its replacement, and the README shows them side by side under "Coming from 0.4".
+- `Function.getNumArguments()`, which is only the smallest number for a function with a range.
+- `Operator.ALLOWED_OPERATOR_CHARS`, which is no longer the whole set. Use `OperatorDef.isSymbolCharacter(char)`.
 
 ## 0.5.0
 

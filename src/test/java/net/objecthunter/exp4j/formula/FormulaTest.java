@@ -366,6 +366,12 @@ class FormulaTest {
         assertThrows(IllegalArgumentException.class, () -> Formula.parse("x * 2", syntax));
     }
 
+    @Test
+    void theLogarithmOfInfinityIsInfinite() {
+        assertEquals(Double.POSITIVE_INFINITY, Formula.parse("log2(1e400)").toDouble().evaluate());
+        assertEquals(1023d, Formula.parse("log2(8.98846567431158e307)").toDouble().evaluate());
+    }
+
     @ParameterizedTest
     @EnumSource(Strategy.class)
     void decimalModeNeverFallsBackToDouble(final Strategy strategy) {

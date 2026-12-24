@@ -29,7 +29,7 @@ final class Reals {
     /** Fails early instead of calculating with NaN. */
     static ConstantDef require(final ConstantDef constant) {
         if (!constant.isReal()) {
-            throw new UnsupportedOperationException(
+            throw new IllegalArgumentException(
                     "The constant '" + constant.name() + "' is not a real number: it needs complex mode");
         }
         return constant;

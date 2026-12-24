@@ -37,6 +37,15 @@ class OperatorDefTest {
                 .complexBody(args -> args[0]).build().complexBody().isPresent());
     }
 
+    @Test
+    void anImplementationForDecimalComplexNumbersIsOptional() {
+        assertTrue(new OperatorDef("#", Fixity.POSTFIX, 7, args -> args[0], Optional.empty())
+                .decimalComplexBody().isEmpty());
+        assertTrue(operator("#").decimalComplexBody().isEmpty());
+        assertTrue(OperatorDef.builder().symbol("#").doubleBody(args -> args[0])
+                .decimalComplexBody((context, args) -> args[0]).build().decimalComplexBody().isPresent());
+    }
+
     private static OperatorDef operator(final String symbol) {
         return OperatorDef.builder().symbol(symbol).doubleBody(args -> args[0]).build();
     }
