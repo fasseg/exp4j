@@ -308,6 +308,64 @@ class FormulaTest {
     }
 
     @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            2 × x + (x ≤ 3) × 10 | 3 | 16
+            2 × x + (x ≤ 3) × 10 | 4 | 8
+            x≤-1 × -2            | 2 | 1
+            90° × x + x°         | 4 | 2.02222222222222
+            """)
+    void operatorsCanUseAnySymbol(final String source, final String x, final String expected) {
+        final Syntax syntax = Syntax.builder()
+                .variable("x")
+                .operator(OperatorDef.builder().symbol("≤").precedence(OperatorDef.PRECEDENCE_ADDITION - 1)
+                        .doubleBody(args -> args[0] <= args[1] ? 1 : 0)
+                        .decimalBody((mc, args) -> args[0].compareTo(args[1]) <= 0 ? BigDecimal.ONE : BigDecimal.ZERO)
+                        .build())
+                .operator(OperatorDef.builder().symbol("×").precedence(OperatorDef.PRECEDENCE_MULTIPLICATION)
+                        .doubleBody(args -> args[0] * args[1])
+                        .decimalBody((mc, args) -> args[0].multiply(args[1], mc))
+                        .build())
+                .operator(OperatorDef.builder().symbol("°").fixity(Fixity.POSTFIX)
+                        .precedence(OperatorDef.PRECEDENCE_POWER + 1)
+                        .doubleBody(args -> args[0] / 180)
+                        .decimalBody((mc, args) -> args[0].divide(BigDecimal.valueOf(180), mc))
+                        .build())
+                .build();
+        for (final Parser parser : List.of(new PrattParser(), new ShuntingYardParser(), new RecursiveDescentParser())) {
+            final Formula formula = Formula.parse(source, syntax, parser);
+            for (final Strategy strategy : Strategy.values()) {
+                assertEquals(Double.parseDouble(expected), formula.toDouble(strategy).evaluate(Double.parseDouble(x)),
+                        1e-12, parser.getClass().getSimpleName() + " " + strategy);
+                assertEquals(0, new BigDecimal(expected).compareTo(formula.toDecimal(new MathContext(20), strategy)
+                        .evaluate(new BigDecimal(x)).round(new MathContext(15))));
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            sqrt(x) + 2x - 1      | 20
+            2 sqrt(x)(x - 1)      | 48
+            -x + x x              | 72
+            ((x))                 | 9
+            """)
+    void aSyntaxWithOnlySomeBuiltinsCalculates(final String source, final String expected) {
+        final Syntax syntax = Syntax.emptyBuilder()
+                .variable("x").builtinOperators("+", "-").builtinFunctions("sqrt").build();
+        for (final Parser parser : List.of(new PrattParser(), new ShuntingYardParser(), new RecursiveDescentParser())) {
+            final Formula formula = Formula.parse(source, syntax, parser);
+            for (final Strategy strategy : Strategy.values()) {
+                assertEquals(Double.parseDouble(expected), formula.toDouble(strategy).evaluate(9),
+                        parser.getClass().getSimpleName() + " " + strategy);
+                assertDecimal(expected,
+                        formula.toDecimal(MathContext.DECIMAL128, strategy).evaluate(BigDecimal.valueOf(9)));
+            }
+        }
+        assertThrows(IllegalArgumentException.class, () -> Formula.parse("sin(x)", syntax));
+        assertThrows(IllegalArgumentException.class, () -> Formula.parse("x * 2", syntax));
+    }
+
+    @ParameterizedTest
     @EnumSource(Strategy.class)
     void decimalModeNeverFallsBackToDouble(final Strategy strategy) {
         final Syntax syntax = Syntax.builder().function(FunctionDef.of("half", 1, args -> args[0] / 2)).build();

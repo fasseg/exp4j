@@ -32,9 +32,11 @@ import java.util.stream.Stream;
  */
 public final class Syntax {
 
-    private static final Syntax STANDARD = new Builder().build();
+    private static final Syntax STANDARD = new Builder(true).build();
 
-    // Only the additions; everything else is looked up in Builtins
+    /** False if only the additions exist. */
+    private final boolean withBuiltins;
+    // Only the additions; if there are built-ins, everything else is looked up in Builtins
     private final Map<String, OperatorDef> prefixOperators;
     private final Map<String, OperatorDef> trailingOperators;
     private final Map<String, FunctionDef> functions;
@@ -44,8 +46,10 @@ public final class Syntax {
     private final boolean implicitMultiplication;
     private final int longestSymbol;
     private final int longestName;
+    private final String symbolCharacters;
 
     private Syntax(final Builder builder) {
+        this.withBuiltins = builder.withBuiltins;
         this.prefixOperators = Map.copyOf(builder.prefixOperators);
         this.trailingOperators = Map.copyOf(builder.trailingOperators);
         this.functions = Map.copyOf(builder.functions);
@@ -55,6 +59,19 @@ public final class Syntax {
         this.implicitMultiplication = builder.implicitMultiplication;
         this.longestSymbol = longest(Builtins.LONGEST_SYMBOL, prefixOperators.keySet(), trailingOperators.keySet());
         this.longestName = longest(Builtins.LONGEST_NAME, functions.keySet(), constants.keySet(), variableSet);
+        this.symbolCharacters = symbolCharacters(prefixOperators.keySet(), trailingOperators.keySet());
+    }
+
+    @SafeVarargs
+    private static String symbolCharacters(final Set<String>... groups) {
+        final StringBuilder characters = new StringBuilder(OperatorDef.SYMBOL_CHARACTERS);
+        for (final Set<String> group : groups) {
+            for (final String symbol : group) {
+                symbol.chars().filter(c -> characters.indexOf(String.valueOf((char) c)) < 0)
+                        .forEach(c -> characters.append((char) c));
+            }
+        }
+        return characters.toString();
     }
 
     @SafeVarargs
@@ -78,6 +95,11 @@ public final class Syntax {
         return longestName;
     }
 
+    /** Whether the lexer reads the character as part of an operator: an operator here uses it, or it always is. */
+    boolean isSymbolCharacter(final char c) {
+        return symbolCharacters.indexOf(c) >= 0;
+    }
+
     /** The built-in operators, functions and constants, without variables. */
     public static Syntax standard() {
         return STANDARD;
@@ -85,7 +107,16 @@ public final class Syntax {
 
     /** Starts with everything in {@link #standard()}. */
     public static Builder builder() {
-        return new Builder();
+        return new Builder(true);
+    }
+
+    /**
+     * Starts without operators, functions and constants, so that an expression can use only what is added. Built-in
+     * ones are added by name with {@link Builder#builtinOperators}, {@link Builder#builtinFunctions} and
+     * {@link Builder#builtinConstants}. Implicit multiplication is separate and still on.
+     */
+    public static Builder emptyBuilder() {
+        return new Builder(false);
     }
 
     public static boolean isValidName(final String name) {
@@ -115,10 +146,9 @@ public final class Syntax {
         return find(name, functions, Builtins.FUNCTIONS_BY_NAME);
     }
 
-    private static <T> Optional<T> find(final String name, final Map<String, T> additions,
-                                        final Map<String, T> builtins) {
+    private <T> Optional<T> find(final String name, final Map<String, T> additions, final Map<String, T> builtin) {
         final T addition = additions.get(name);
-        return Optional.ofNullable(addition != null ? addition : builtins.get(name));
+        return Optional.ofNullable(addition != null || !withBuiltins ? addition : builtin.get(name));
     }
 
     /** A constant, unless a variable of the same name hides it. */
@@ -127,7 +157,7 @@ public final class Syntax {
     }
 
     public Collection<FunctionDef> functions() {
-        final Map<String, FunctionDef> all = new HashMap<>(Builtins.FUNCTIONS_BY_NAME);
+        final Map<String, FunctionDef> all = new HashMap<>(withBuiltins ? Builtins.FUNCTIONS_BY_NAME : Map.of());
         all.putAll(functions);
         return List.copyOf(all.values());
     }
@@ -154,10 +184,15 @@ public final class Syntax {
     /** The distinct precedences of all infix and prefix operators, weakest first. */
     SortedSet<Integer> precedences() {
         final SortedSet<Integer> precedences = new TreeSet<>();
-        Stream.of(Builtins.OPERATORS, prefixOperators.values(), trailingOperators.values())
+        final Collection<OperatorDef> builtin = withBuiltins ? Builtins.OPERATORS : List.of();
+        Stream.of(builtin, prefixOperators.values(), trailingOperators.values())
                 .flatMap(Collection::stream)
                 .filter(operator -> operator.fixity() != Fixity.POSTFIX)
                 .forEach(operator -> precedences.add(operator.precedence()));
+        if (implicitMultiplication) {
+            // The lexer inserts it even where the syntax has no multiplication
+            precedences.add(Builtins.MULTIPLICATION.precedence());
+        }
         return precedences;
     }
 
@@ -167,9 +202,11 @@ public final class Syntax {
         private final Map<String, FunctionDef> functions = new HashMap<>();
         private final Map<String, ConstantDef> constants = new HashMap<>();
         private final Set<String> variables = new LinkedHashSet<>();
+        private final boolean withBuiltins;
         private boolean implicitMultiplication = true;
 
-        private Builder() {
+        private Builder(final boolean withBuiltins) {
+            this.withBuiltins = withBuiltins;
         }
 
         /** Hides a constant of the same name. */
@@ -209,7 +246,52 @@ public final class Syntax {
             return this;
         }
 
-        /** Whether {@code 2x} means {@code 2*x}. On by default. */
+        /** Adds built-in functions such as {@code sqrt} to a builder that started empty. */
+        public Builder builtinFunctions(final String... names) {
+            for (final String name : names) {
+                functions.put(name, builtin(Builtins.FUNCTIONS_BY_NAME, name, "function"));
+            }
+            return this;
+        }
+
+        /**
+         * Adds built-in operators to a builder that started empty. An operator is added in every place it has:
+         * {@code -} is both the subtraction and the sign. Each symbol counts for itself: {@code /} does not add
+         * {@code ÷}.
+         */
+        public Builder builtinOperators(final String... symbols) {
+            for (final String symbol : symbols) {
+                final OperatorDef prefix = Builtins.PREFIX_OPERATORS.get(symbol);
+                if (prefix != null) {
+                    prefixOperators.put(symbol, prefix);
+                }
+                if (prefix == null || Builtins.TRAILING_OPERATORS.containsKey(symbol)) {
+                    trailingOperators.put(symbol, builtin(Builtins.TRAILING_OPERATORS, symbol, "operator"));
+                }
+            }
+            return this;
+        }
+
+        /** Adds built-in constants to a builder that started empty. {@code pi} does not add {@code π}. */
+        public Builder builtinConstants(final String... names) {
+            for (final String name : names) {
+                constants.put(name, builtin(Builtins.CONSTANTS_BY_NAME, name, "constant"));
+            }
+            return this;
+        }
+
+        private static <T> T builtin(final Map<String, T> all, final String name, final String kind) {
+            final T definition = all.get(name);
+            if (definition == null) {
+                throw new IllegalArgumentException("There is no built-in " + kind + " '" + name + "'");
+            }
+            return definition;
+        }
+
+        /**
+         * Whether {@code 2x} means {@code 2*x}. On by default. It is always the built-in multiplication, also where
+         * {@code *} was replaced or not added.
+         */
         public Builder implicitMultiplication(final boolean enabled) {
             this.implicitMultiplication = enabled;
             return this;

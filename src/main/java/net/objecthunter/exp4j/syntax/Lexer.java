@@ -96,7 +96,7 @@ public final class Lexer {
         } else if (c == ',') {
             tokens.add(new Token.SeparatorToken(position++));
             operandExpected = true;
-        } else if (OperatorDef.isSymbolCharacter(c)) {
+        } else if (syntax.isSymbolCharacter(c)) {
             readOperator();
         } else {
             throw SyntaxException.at(Kind.UNEXPECTED_CHARACTER, position,
@@ -231,7 +231,7 @@ public final class Lexer {
 
     /** Takes the longest known symbol, so {@code >=} wins over {@code >}. */
     private void readOperator() {
-        final int end = endOfRun(position, syntax.longestSymbol(), OperatorDef::isSymbolCharacter);
+        final int end = endOfRun(position, syntax.longestSymbol(), syntax::isSymbolCharacter);
         for (int candidateEnd = end; candidateEnd > position; candidateEnd--) {
             final Optional<OperatorDef> operator = lookUpOperator(source.substring(position, candidateEnd));
             if (operator.isPresent()) {
@@ -241,7 +241,7 @@ public final class Lexer {
                 return;
             }
         }
-        final int wholeSymbol = endOfRun(position, source.length(), OperatorDef::isSymbolCharacter);
+        final int wholeSymbol = endOfRun(position, source.length(), syntax::isSymbolCharacter);
         throw SyntaxException.at(Kind.UNKNOWN_OPERATOR, position,
                 "Unknown operator '" + source.substring(position, wholeSymbol) + "'");
     }

@@ -514,7 +514,84 @@ System.out.println(bonus.evaluate(9) + " " + bonus.evaluate(10));
 100.0 150.0
 ```
 
-Symbols can use these characters: `+ - * / % ^ ! # § $ & ; : ~ < > | = ÷ √ ∛ ⌈ ⌊`
+</details>
+
+<details>
+<summary>Use any symbol: degrees</summary>
+
+A symbol is made of punctuation or symbol characters, for example `>=`, `≤`, `×` or `°`. Letters, digits and the
+characters `( ) [ ] { } , . _` can not be used. Some lookalikes are refused as well: `²` is a number and `º` a letter.
+
+```java
+final OperatorDef degrees = OperatorDef.builder()
+        .symbol("°")
+        .fixity(Fixity.POSTFIX)
+        .precedence(OperatorDef.PRECEDENCE_POWER + 1)
+        .doubleBody(args -> Math.toRadians(args[0]))
+        .build();
+final Syntax syntax = Syntax.builder().operator(degrees).build();
+
+System.out.println(Formula.parse("sin(90°) + 180° / pi", syntax).toDouble().evaluate());
+```
+
+```text
+2.0
+```
+
+</details>
+
+<details>
+<summary>Choose between two values: if</summary>
+
+There is no built-in condition, but a function with three arguments does it. Zero counts as false.
+
+```java
+final OperatorDef atLeast = OperatorDef.builder()
+        .symbol(">=")
+        .fixity(Fixity.INFIX_LEFT)
+        .precedence(OperatorDef.PRECEDENCE_ADDITION - 1)
+        .doubleBody(args -> args[0] >= args[1] ? 1 : 0)
+        .build();
+final FunctionDef choose = FunctionDef.of("if", 3, args -> args[0] != 0 ? args[1] : args[2]);
+final Syntax syntax = Syntax.builder().variable("x").operator(atLeast).function(choose).build();
+final DoubleFormula price = Formula.parse("if(x >= 10, 0.9 x, x)", syntax).toDouble();
+
+System.out.println(price.evaluate(5) + " " + price.evaluate(20));
+```
+
+```text
+5.0 18.0
+```
+
+Both values are calculated before `if` chooses one, so `if(x, 1/x, 0)` still divides by zero for `x` = 0.
+
+</details>
+
+<details>
+<summary>Allow only some functions and operators</summary>
+
+`Syntax.emptyBuilder()` starts with nothing, so an expression can use only what was added. Everything else is
+unknown when the expression is parsed. Multiplication without a sign, as in `2x`, stays on unless it is switched off.
+
+```java
+final Syntax syntax = Syntax.emptyBuilder()
+        .builtinOperators("+", "-", "*", "/")
+        .builtinFunctions("sqrt", "abs")
+        .variable("x")
+        .build();
+
+System.out.println(Formula.parse("sqrt(x) * 2 - 1", syntax).toDouble().evaluate(9));
+try {
+    Formula.parse("sin(x)^2", syntax);
+} catch (final SyntaxException e) {
+    System.out.println(e.kind() + ": " + e.getMessage());
+}
+```
+
+```text
+5.0
+UNKNOWN_NAME: Unknown function or variable 'sin' at pos 0 in expression 'sin(x)^2'
+```
 
 </details>
 
@@ -676,6 +753,27 @@ for (int step = 1; step <= 6; step++) {
 </details>
 
 <details>
+<summary>Sum over an index</summary>
+
+A function gets its arguments as numbers, so it can not calculate one of them again for every index. Parse the term
+once and loop in Java. This is the sum of `x^i` for `i` from 1 to 10:
+
+```java
+final DoubleFormula term = Formula.parse("x^i", "x", "i").toDouble();
+final double x = 2;
+
+System.out.println(IntStream.rangeClosed(1, 10).mapToDouble(i -> term.evaluate(x, i)).sum());
+```
+
+```text
+2046.0
+```
+
+A product works the same way with `reduce(1, (a, b) -> a * b)` instead of `sum()`.
+
+</details>
+
+<details>
 <summary>Integrate a function</summary>
 
 The trapezoidal rule for the area under a curve:
@@ -757,7 +855,7 @@ build the same tree.
 |---|---|---|
 | [Pratt parser](https://en.wikipedia.org/wiki/Operator-precedence_parser#Pratt_parsing) ([code](src/main/java/net/objecthunter/exp4j/syntax/PrattParser.java)), default | One recursive method that compares precedences | 100 |
 | [Shunting-yard](https://en.wikipedia.org/wiki/Shunting_yard_algorithm) ([code](src/main/java/net/objecthunter/exp4j/syntax/ShuntingYardParser.java)) | [Dijkstra](https://en.wikipedia.org/wiki/Edsger_W._Dijkstra)'s two stacks, no recursion | none |
-| [Recursive descent](https://en.wikipedia.org/wiki/Recursive_descent_parser) ([code](src/main/java/net/objecthunter/exp4j/syntax/RecursiveDescentParser.java)) | One rule of the [grammar](https://en.wikipedia.org/wiki/Formal_grammar) per precedence level | 60, fewer with custom precedences |
+| [Recursive descent](https://en.wikipedia.org/wiki/Recursive_descent_parser) ([code](src/main/java/net/objecthunter/exp4j/syntax/RecursiveDescentParser.java)) | One rule of the [grammar](https://en.wikipedia.org/wiki/Formal_grammar) per precedence level | 240 divided by the number of precedences, at most 100: 60 with the built-in operators |
 
 <details>
 <summary>Shunting-yard by hand: <code>1 + 2 * 3</code></summary>
@@ -892,9 +990,9 @@ A `Function` can also take a varying number of arguments: `new Function("sum", 1
 <details>
 <summary>Releasing a new version</summary>
 
-[`release.sh`](release.sh) tests, signs and publishes the files to Maven Central. Then it creates and pushes the tag
-`exp4j-<version>` and publishes a GitHub release with the same signed jar and the changelog section as its text. It runs
-on your machine and needs:
+[`release.sh`](release.sh) sets the next version, then tests, signs and publishes the files to Maven Central. Then it
+creates and pushes the tag `exp4j-<version>` and publishes a GitHub release with the same signed jar and the changelog
+section as its text. It runs on your machine and needs:
 
 - the GPG key, uploaded to a public keyserver
 - a user token from the [Central Portal](https://central.sonatype.com/usertoken) in `~/.m2/settings.xml`, as a server
@@ -903,12 +1001,25 @@ on your machine and needs:
 
 Steps:
 
-1. Set the version in `pom.xml` and in this file, and add a `## <version>` section to [CHANGELOG.md](CHANGELOG.md).
+1. List the changes under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md). The script turns that heading into the
+   version, so add it again for the next release.
 2. Commit and push.
 3. Run `./release.sh`. It publishes without asking again, and a version on Maven Central can't be changed or deleted.
 
-If the script stops after publishing, run it again: it skips Maven Central and finishes the tag and the GitHub release.
-To only upload and validate, run `mvn clean deploy -Prelease`.
+| Command | Raises | After 1.2.3 comes |
+|---|---|---|
+| `./release.sh` | the last number | 1.2.4 |
+| `./release.sh --minor` | the middle number | 1.3.0 |
+| `./release.sh --major` | the first number | 2.0.0 |
+
+The script writes the new version to `pom.xml`, to this file and to the heading in the changelog, and commits and
+pushes that as `Release <version>`.
+
+If the script stops after that commit, run it again without an option: it continues with the version in `pom.xml`,
+skips Maven Central if the files are already there, and finishes the tag and the GitHub release. Push the commit first
+if the script could not. If it stops before the commit and leaves changed files, undo them with
+`git checkout HEAD -- pom.xml README.md CHANGELOG.md` and start again. To only upload and validate, run
+`mvn clean deploy -Prelease`.
 
 </details>
 

@@ -24,7 +24,7 @@ import java.util.Optional;
  * A higher precedence binds tighter. Postfix operators always bind tighter than infix operators; their precedence only
  * decides against prefix operators.
  *
- * @param symbol      one or more of {@link #SYMBOL_CHARACTERS}
+ * @param symbol      one or more punctuation or symbol characters, see {@link #isSymbolCharacter(char)}
  * @param fixity      position and grouping
  * @param precedence  binding strength, for example {@link #PRECEDENCE_ADDITION}
  * @param doubleBody  the {@code double} implementation
@@ -33,7 +33,14 @@ import java.util.Optional;
 public record OperatorDef(String symbol, Fixity fixity, int precedence, DoubleBody doubleBody,
                           Optional<DecimalBody> decimalBody) implements Applicable {
 
+    /**
+     * The characters that are always read as part of an operator. Others are only read that way where an operator
+     * uses them.
+     */
     public static final String SYMBOL_CHARACTERS = "+-*/%^!#§$&;:~<>|=÷√∛⌈⌊";
+
+    /** Punctuation that has another meaning. */
+    private static final String RESERVED_CHARACTERS = "()[]{},._";
 
     public static final int PRECEDENCE_ADDITION = 500;
     public static final int PRECEDENCE_MULTIPLICATION = 1000;
@@ -54,8 +61,22 @@ public record OperatorDef(String symbol, Fixity fixity, int precedence, DoubleBo
         return new Builder();
     }
 
+    /**
+     * Whether an operator symbol may contain the character: any punctuation or symbol such as {@code <}, {@code ≤},
+     * {@code ×} or {@code °}, except {@code ( ) [ ] { } , . _}. Which characters count as punctuation or symbol
+     * follows the Unicode version of the running Java.
+     */
     public static boolean isSymbolCharacter(final char c) {
-        return SYMBOL_CHARACTERS.indexOf(c) >= 0;
+        if (RESERVED_CHARACTERS.indexOf(c) >= 0) {
+            return false;
+        }
+        return switch (Character.getType(c)) {
+            case Character.CONNECTOR_PUNCTUATION, Character.DASH_PUNCTUATION, Character.START_PUNCTUATION,
+                 Character.END_PUNCTUATION, Character.INITIAL_QUOTE_PUNCTUATION, Character.FINAL_QUOTE_PUNCTUATION,
+                 Character.OTHER_PUNCTUATION, Character.MATH_SYMBOL, Character.CURRENCY_SYMBOL,
+                 Character.MODIFIER_SYMBOL, Character.OTHER_SYMBOL -> true;
+            default -> false;
+        };
     }
 
     @Override

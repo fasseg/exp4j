@@ -7,9 +7,14 @@
 - Functions can take a varying number of arguments: a range such as 1 to 2, or any number. In the new API it is
   `FunctionDef.builder().arity(1, FunctionDef.UNLIMITED)`, in the old one `new Function("sum", 1, Function.UNLIMITED)`.
 - `Applicable.minArity()`, `maxArity()` and `accepts(count)`.
+- `Syntax.emptyBuilder()` starts without the built-in operators, functions and constants, so that an expression can
+  use only what was added. `builtinOperators`, `builtinFunctions` and `builtinConstants` add built-in ones by name.
+- Operator symbols can use any punctuation or symbol character, for example `≤`, `×` or `°`. Letters, digits and
+  the characters `( ) [ ] { } , . _` can not be used.
 
 ### Changed
 
+- `OperatorDef.isSymbolCharacter` and `Operator.isAllowedOperatorChar` accept the new operator characters.
 - The record `FunctionDef` has the components `minArity` and `maxArity` instead of `arity`. The method `arity()` still
   exists and returns the smallest number.
 - The record `Instruction.Apply` has the new component `argumentCount`, the number of arguments of the call.
@@ -19,6 +24,7 @@
 ### Deprecated
 
 - `Function.getNumArguments()`. Use `getMinArguments()` and `getMaxArguments()`.
+- `Operator.ALLOWED_OPERATOR_CHARS`, which is no longer the whole set. Use `Operator.isAllowedOperatorChar(char)`.
 
 ## 0.5.0
 

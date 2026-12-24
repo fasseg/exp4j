@@ -48,7 +48,7 @@ public final class RecursiveDescentParser implements Parser {
         private Run(final List<Token> tokens, final List<Integer> levels) {
             this.levels = levels;
             this.cursor = new TokenCursor(tokens,
-                    Math.clamp(MAX_NESTING_TIMES_LEVELS / levels.size(), 1, TokenCursor.MAX_NESTING));
+                    Math.clamp(MAX_NESTING_TIMES_LEVELS / Math.max(1, levels.size()), 1, TokenCursor.MAX_NESTING));
         }
 
         private Node parse() {

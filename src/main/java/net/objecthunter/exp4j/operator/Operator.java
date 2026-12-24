@@ -55,8 +55,12 @@ public abstract class Operator {
     public static final int PRECEDENCE_UNARY_PLUS = PRECEDENCE_UNARY_MINUS;
 
     /**
-     * The set of allowed operator chars
+     * The operator chars that were allowed up to 0.5.0
+     *
+     * @deprecated any punctuation or symbol is allowed now, so this is no longer the whole set; use
+     * {@link #isAllowedOperatorChar(char)}
      */
+    @Deprecated
     public static final char[] ALLOWED_OPERATOR_CHARS = OperatorDef.SYMBOL_CHARACTERS.toCharArray();
 
     private final int numOperands;

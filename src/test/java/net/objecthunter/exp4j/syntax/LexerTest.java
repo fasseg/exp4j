@@ -131,6 +131,73 @@ class LexerTest {
         assertEquals(position, e.position());
     }
 
+    /** Operators with symbols outside {@link OperatorDef#SYMBOL_CHARACTERS}. */
+    private static final Syntax SYMBOLS = Syntax.builder()
+            .variables("x", "y")
+            .operator(ParserTest.infix("≤", Fixity.INFIX_LEFT, 4))
+            .operator(ParserTest.infix("×", Fixity.INFIX_LEFT, OperatorDef.PRECEDENCE_MULTIPLICATION))
+            .operator(ParserTest.infix("?:", Fixity.INFIX_LEFT, 4))
+            .operator(ParserTest.postfix("°", OperatorDef.PRECEDENCE_POWER + 1))
+            .operator(ParserTest.prefix("¬", OperatorDef.PRECEDENCE_SIGN))
+            .build();
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            x≤-1     | x ≤ u- 1
+            2×x°     | 2 × x p°
+            30°x     | 30 p° i* x
+            x ?: ¬y  | x ?: u¬ y
+            x≤¬y+1   | x ≤ u¬ y + 1
+            """)
+    void operatorsCanUseOtherSymbols(final String source, final String expected) {
+        assertEquals(expected, tokenize(source, SYMBOLS));
+    }
+
+    /** Symbols that start with another symbol. */
+    private static final Syntax OVERLAPPING = Syntax.builder()
+            .variables("x", "y")
+            .operator(ParserTest.postfix("?", OperatorDef.PRECEDENCE_POWER + 1))
+            .operator(ParserTest.infix("?:", Fixity.INFIX_LEFT, 4))
+            .operator(ParserTest.infix("≤", Fixity.INFIX_LEFT, 4))
+            .operator(ParserTest.infix("≤-", Fixity.INFIX_LEFT, 4))
+            .build();
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            x?:y     | x ?: y
+            x??      | x p? p?
+            x?≤y     | x p? ≤ y
+            x≤-1     | x ≤- 1
+            x≤ -1    | x ≤ u- 1
+            """)
+    void theLongestSymbolWins(final String source, final String expected) {
+        assertEquals(expected, tokenize(source, OVERLAPPING));
+    }
+
+    @Test
+    void aSpaceEndsASymbol() {
+        final SyntaxException e = assertThrows(SyntaxException.class, () -> Lexer.tokenize("x? :y", OVERLAPPING));
+        assertEquals(Kind.UNKNOWN_OPERATOR, e.kind());
+        assertEquals(3, e.position());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            x ? y    | UNKNOWN_OPERATOR     | 2
+            x ?? y   | UNKNOWN_OPERATOR     | 2
+            x @ y    | UNEXPECTED_CHARACTER | 2
+            x ≠ y    | UNEXPECTED_CHARACTER | 2
+            x≤@y     | UNEXPECTED_CHARACTER | 2
+            """)
+    void onlyTheSymbolsInUseAreRead(final String source, final Kind kind, final int position) {
+        final SyntaxException e = assertThrows(SyntaxException.class, () -> Lexer.tokenize(source, SYMBOLS));
+        assertEquals(kind, e.kind());
+        assertEquals(position, e.position());
+        // Without such operators the character itself is the problem
+        assertEquals(Kind.UNEXPECTED_CHARACTER,
+                assertThrows(SyntaxException.class, () -> Lexer.tokenize(source, SYNTAX)).kind());
+    }
+
     @Test
     void implicitMultiplicationCanBeDisabled() {
         final Syntax strict = Syntax.builder().variables("x", "y").implicitMultiplication(false).build();
