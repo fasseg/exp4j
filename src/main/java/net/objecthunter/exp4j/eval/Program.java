@@ -50,7 +50,7 @@ public record Program(List<Instruction> instructions, int stackSize) {
             case Node.LiteralNode(String text) -> new Instruction.PushLiteral(text);
             case Node.ConstantNode constant -> new Instruction.PushConstant(constant.constant());
             case Node.VariableNode(String name) -> new Instruction.LoadVariable(name, variables.indexOf(name));
-            case Node.ApplyNode apply -> new Instruction.Apply(apply.target());
+            case Node.ApplyNode apply -> new Instruction.Apply(apply.target(), apply.children().size());
         };
     }
 }

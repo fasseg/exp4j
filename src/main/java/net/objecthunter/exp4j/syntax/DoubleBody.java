@@ -26,12 +26,18 @@ public interface DoubleBody {
 
     double apply(double... args);
 
-    /** Wraps a one-argument function. Evaluators call it without allocating an argument array. */
+    /**
+     * Wraps a one-argument function. Evaluators call it without allocating an argument array. It reads only the
+     * first argument, so it needs at least one.
+     */
     static DoubleBody unary(final DoubleUnaryOperator operator) {
         return new Unary(operator);
     }
 
-    /** Wraps a two-argument function. Evaluators call it without allocating an argument array. */
+    /**
+     * Wraps a two-argument function. Evaluators call it without allocating an argument array. It reads only the
+     * first two arguments, so it needs at least two.
+     */
     static DoubleBody binary(final DoubleBinaryOperator operator) {
         return new Binary(operator);
     }

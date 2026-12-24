@@ -16,12 +16,9 @@
 package net.objecthunter.exp4j;
 
 import net.objecthunter.exp4j.operator.Operator;
-import org.junit.Ignore;
 import org.junit.Test;
 
 import java.util.HashMap;
-import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
 
 import static org.junit.Assert.*;
 
@@ -241,29 +238,6 @@ public class ExpressionTest {
 
         }
 
-    }
-
-
-    @Test
-    @Ignore
-    // If Expression should be threads safe this test must pass
-    public void evaluateFamily() {
-        final Expression e = new ExpressionBuilder("sin(x)")
-                .variable("x")
-                .build();
-        Executor executor = Executors.newFixedThreadPool(100);
-        for (int i = 0; i < 100000; i++) {
-            executor.execute(() -> {
-                double x = Math.random();
-                e.setVariable("x", x);
-                try {
-                    Thread.sleep(100);
-                } catch (InterruptedException e1) {
-                    e1.printStackTrace();
-                }
-                assertEquals(Math.sin(x), e.evaluate(), 0f);
-            });
-        }
     }
 }
 

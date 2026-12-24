@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Functions can take a varying number of arguments: a range such as 1 to 2, or any number. In the new API it is
+  `FunctionDef.builder().arity(1, FunctionDef.UNLIMITED)`, in the old one `new Function("sum", 1, Function.UNLIMITED)`.
+- `Applicable.minArity()`, `maxArity()` and `accepts(count)`.
+
+### Changed
+
+- The record `FunctionDef` has the components `minArity` and `maxArity` instead of `arity`. The method `arity()` still
+  exists and returns the smallest number.
+- The record `Instruction.Apply` has the new component `argumentCount`, the number of arguments of the call.
+- The constructors of 0.5.0 still exist for both records. A pattern that takes one of them apart needs the new
+  components.
+
+### Deprecated
+
+- `Function.getNumArguments()`. Use `getMinArguments()` and `getMaxArguments()`.
+
 ## 0.5.0
 
 A rewrite. Requires Java 21. Still no dependencies.

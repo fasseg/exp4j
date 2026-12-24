@@ -441,6 +441,39 @@ System.out.println(formula.toDecimal().evaluate());
 </details>
 
 <details>
+<summary>Add a function with a varying number of arguments</summary>
+
+A function takes a fixed number of arguments, a range, or any number. The body gets them as an array, so it sees how
+many there are.
+
+```java
+final FunctionDef sum = FunctionDef.builder()
+        .name("sum")
+        .arity(1, FunctionDef.UNLIMITED)
+        .doubleBody(args -> DoubleStream.of(args).sum())
+        .build();
+final FunctionDef percentage = FunctionDef.builder()
+        .name("percentage")
+        .arity(1, 2)
+        .doubleBody(args -> args.length == 1 ? args[0] / 100 : args[0] * args[1] / 100)
+        .build();
+final Syntax syntax = Syntax.builder().function(sum).function(percentage).build();
+
+System.out.println(Formula.parse("sum(1, 2, 3) + percentage(50) + percentage(50, 200)", syntax).toDouble().evaluate());
+System.out.println(Formula.parse("sum(1, 2, 3)", syntax).program().instructions().getLast());
+```
+
+```text
+106.5
+apply sum/3
+```
+
+Any other number of arguments is an error when the expression is parsed: `percentage()` gives
+`Function 'percentage' takes 1 to 2 argument(s) but got 0 at position 0`.
+
+</details>
+
+<details>
 <summary>Add a postfix operator: factorial</summary>
 
 ```java
@@ -847,6 +880,8 @@ System.out.println(new ExpressionBuilder("max(20, 30) * 50%").function(max).oper
 ```text
 15.0
 ```
+
+A `Function` can also take a varying number of arguments: `new Function("sum", 1, Function.UNLIMITED)`.
 
 </details>
 

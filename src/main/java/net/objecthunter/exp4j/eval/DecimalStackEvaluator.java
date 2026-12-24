@@ -15,8 +15,6 @@
  */
 package net.objecthunter.exp4j.eval;
 
-import net.objecthunter.exp4j.syntax.Applicable;
-
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.util.ArrayList;
@@ -34,8 +32,8 @@ public final class DecimalStackEvaluator implements DecimalEvaluator {
     /** @param context the precision of every single step */
     public DecimalStackEvaluator(final Program program, final MathContext context) {
         for (final Instruction instruction : program.instructions()) {
-            if (instruction instanceof Instruction.Apply(Applicable target)) {
-                Decimals.body(target);
+            if (instruction instanceof Instruction.Apply apply) {
+                Decimals.body(apply.target());
             }
         }
         this.program = program;
@@ -59,7 +57,7 @@ public final class DecimalStackEvaluator implements DecimalEvaluator {
                 case Instruction.PushLiteral(String text) -> stack.add(Decimals.parse(text));
                 case Instruction.PushConstant push -> stack.add(push.constant().decimalValue().apply(context));
                 case Instruction.LoadVariable load -> stack.add(variables[load.slot()]);
-                case Instruction.Apply(Applicable target) -> apply(target, stack);
+                case Instruction.Apply apply -> apply(apply, stack);
             }
             if (observer != null) {
                 observer.accept(instruction, List.copyOf(stack));
@@ -68,10 +66,10 @@ public final class DecimalStackEvaluator implements DecimalEvaluator {
         return stack.getFirst();
     }
 
-    private void apply(final Applicable target, final List<BigDecimal> stack) {
-        final List<BigDecimal> top = stack.subList(stack.size() - target.arity(), stack.size());
+    private void apply(final Instruction.Apply apply, final List<BigDecimal> stack) {
+        final List<BigDecimal> top = stack.subList(stack.size() - apply.argumentCount(), stack.size());
         final BigDecimal[] arguments = top.toArray(BigDecimal[]::new);
         top.clear();
-        stack.add(Decimals.body(target).apply(context, arguments));
+        stack.add(Decimals.body(apply.target()).apply(context, arguments));
     }
 }

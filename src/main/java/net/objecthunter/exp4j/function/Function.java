@@ -23,9 +23,19 @@ import net.objecthunter.exp4j.syntax.FunctionDef;
  */
 public abstract class Function {
 
+    /**
+     * As the largest number of arguments: any number
+     */
+    public static final int UNLIMITED = FunctionDef.UNLIMITED;
+
     private final String name;
 
+    /**
+     * The smallest number of arguments, which is the only one unless the function takes a range
+     */
     protected final int numArguments;
+
+    private final int maxArguments;
 
     /**
      * Create a new Function with a given name and number of arguments
@@ -34,16 +44,31 @@ public abstract class Function {
      * @param numArguments the number of arguments the function takes
      */
     public Function(final String name, final int numArguments) {
-        if (numArguments < 0) {
+        this(name, numArguments, numArguments);
+    }
+
+    /**
+     * Create a new Function with a given name that takes a varying number of arguments
+     *
+     * @param name         the name of the Function
+     * @param minArguments the smallest number of arguments the function takes
+     * @param maxArguments the largest number of arguments the function takes, or {@link #UNLIMITED}
+     */
+    public Function(final String name, final int minArguments, final int maxArguments) {
+        if (minArguments < 0) {
             throw new IllegalArgumentException("The number of function arguments can not be less than 0 for '" +
                     name + "'");
+        }
+        if (maxArguments < minArguments) {
+            throw new IllegalArgumentException("The largest number of function arguments can not be less than the " +
+                    "smallest for '" + name + "'");
         }
         if (!isValidFunctionName(name)) {
             throw new IllegalArgumentException("The function name '" + name + "' is invalid");
         }
         this.name = name;
-        this.numArguments = numArguments;
-
+        this.numArguments = minArguments;
+        this.maxArguments = maxArguments;
     }
 
     /**
@@ -67,10 +92,33 @@ public abstract class Function {
     /**
      * Get the number of arguments for this function
      *
-     * @return the number of arguments
+     * @return the number of arguments, or the smallest number if the function takes a range
+     * @deprecated the number can vary; use {@link #getMinArguments()} and {@link #getMaxArguments()}. A function
+     * that wraps another one and passes only this number on accepts only the smallest number of arguments.
      */
+    @Deprecated
     public int getNumArguments() {
         return numArguments;
+    }
+
+    /**
+     * Get the smallest number of arguments for this function
+     *
+     * @return the smallest number of arguments
+     */
+    public int getMinArguments() {
+        return getNumArguments();
+    }
+
+    /**
+     * Get the largest number of arguments for this function. A subclass that overrides this method or
+     * {@link #getMinArguments()} has to keep the two consistent.
+     *
+     * @return the largest number of arguments, or {@link #UNLIMITED}
+     */
+    public int getMaxArguments() {
+        // A fixed number follows the smallest one, which subclasses could always override
+        return maxArguments == numArguments ? getMinArguments() : maxArguments;
     }
 
     /**

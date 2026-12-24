@@ -25,7 +25,23 @@ public sealed interface Applicable permits OperatorDef, FunctionDef {
     /** The operator symbol or function name. */
     String label();
 
+    /** The number of arguments; the smallest number if it varies. */
     int arity();
+
+    /** The smallest number of arguments. */
+    default int minArity() {
+        return arity();
+    }
+
+    /** The largest number of arguments; {@link FunctionDef#UNLIMITED} if there is no limit. */
+    default int maxArity() {
+        return arity();
+    }
+
+    /** Whether this many arguments are allowed. */
+    default boolean accepts(final int count) {
+        return count >= minArity() && count <= maxArity();
+    }
 
     DoubleBody doubleBody();
 

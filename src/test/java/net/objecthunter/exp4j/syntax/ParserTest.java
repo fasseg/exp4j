@@ -53,6 +53,11 @@ class ParserTest {
             .function(FunctionDef.of("f", 0, args -> 1))
             .function(FunctionDef.of("g", 2, args -> args[0]))
             .function(FunctionDef.of("h", 3, args -> args[0]))
+            .function(FunctionDef.builder().name("r").arity(1, 2).doubleBody(args -> args[0]).build())
+            .function(FunctionDef.builder().name("v").arity(0, FunctionDef.UNLIMITED)
+                    .doubleBody(args -> args.length).build())
+            .function(FunctionDef.builder().name("w").arity(2, FunctionDef.UNLIMITED)
+                    .doubleBody(args -> args.length).build())
             .build();
 
     static OperatorDef prefix(final String symbol, final int precedence) {
@@ -110,6 +115,13 @@ class ParserTest {
             f()          @ f
             g(1+2,f())*2 @ 1 2 + f g 2 *
             h(1,g(2,3),4)@ 1 2 3 g 4 h
+            r(1)         @ 1 r
+            r(1,2)       @ 1 2 r
+            v()          @ v
+            v(1)         @ 1 v
+            v(1,2,3,4,5) @ 1 2 3 4 5 v
+            w(1,2)+w(1,2,3) @ 1 2 w 1 2 3 w +
+            v(r(1),v(),g(2,3),r(4,5)) @ 1 r v 2 3 g 4 5 r v
             """)
     void buildsTheExpectedTree(final String source, final String expected) {
         for (final Parser parser : PARSERS) {
@@ -135,6 +147,11 @@ class ParserTest {
             1+g(1)         | ARGUMENT_COUNT      | 2
             g(1,2,3)       | ARGUMENT_COUNT      | 0
             pow(log(2,3))  | ARGUMENT_COUNT      | 4
+            r()            | ARGUMENT_COUNT      | 0
+            r(1,2,3)       | ARGUMENT_COUNT      | 0
+            1+w(1)         | ARGUMENT_COUNT      | 2
+            v(w())         | ARGUMENT_COUNT      | 2
+            v(1,)          | MISSING_OPERAND     | 4
             1,2            | MISPLACED_SEPARATOR | 1
             (1,2)          | MISPLACED_SEPARATOR | 2
             g((1,2))       | MISPLACED_SEPARATOR | 4
@@ -145,6 +162,30 @@ class ParserTest {
             assertEquals(kind, e.kind(), parser.getClass().getSimpleName());
             assertEquals(position, e.position(), parser.getClass().getSimpleName());
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            g(1)     | Function 'g' takes 2 argument(s) but got 1 at position 0
+            r()      | Function 'r' takes 1 to 2 argument(s) but got 0 at position 0
+            r(1,2,3) | Function 'r' takes 1 to 2 argument(s) but got 3 at position 0
+            w(1)     | Function 'w' takes at least 2 argument(s) but got 1 at position 0
+            """)
+    void theMessageNamesTheAllowedArgumentCounts(final String source, final String message) {
+        for (final Parser parser : PARSERS) {
+            final SyntaxException e = assertThrows(SyntaxException.class, () -> parse(parser, source));
+            assertEquals(message, e.getMessage(), parser.getClass().getSimpleName());
+        }
+    }
+
+    @Test
+    void aNodeChecksItsArgumentCount() {
+        final FunctionDef range = SYNTAX.function("r").orElseThrow();
+        final Node one = new Node.LiteralNode("1");
+        assertEquals(2, new Node.ApplyNode(range, List.of(one, one)).children().size());
+        final IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> new Node.ApplyNode(range, List.of(one, one, one)));
+        assertEquals("'r' takes 1 to 2 argument(s) but got 3", e.getMessage());
     }
 
     @Test
@@ -163,7 +204,7 @@ class ParserTest {
     @Test
     void allParsersAgreeOnRandomTokenSequences() {
         final List<String> pieces = List.of("1", "x", "+", "-", "*", "^", "!", "$", "~", ";", ",", "(", ")", "f(", "g(",
-                "sin(");
+                "sin(", "r(", "v(", "w(");
         final Random random = new Random(7);
         int valid = 0;
         for (int i = 0; i < 100_000; i++) {
@@ -196,6 +237,11 @@ class ParserTest {
             case 1 -> a + " " + List.of("!", "$").get(random.nextInt(2));
             case 2 -> "(" + a + ")";
             case 3 -> "g(" + a + "," + randomExpression(random, random.nextInt(depth)) + ")";
+            case 4 -> {
+                final String more = random.nextBoolean() ? "" : "," + randomExpression(random, random.nextInt(depth));
+                yield List.of("v()", "v(" + a + more + ")", "r(" + a + more + ")", "w(" + a + "," + a + more + ")")
+                        .get(random.nextInt(4));
+            }
             default -> a + " " + List.of("+", "-", "*", "/", "^", "<", "|", ":", ";").get(random.nextInt(9)) + " "
                     + randomExpression(random, random.nextInt(depth));
         };

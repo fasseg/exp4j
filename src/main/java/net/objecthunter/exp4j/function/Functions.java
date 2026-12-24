@@ -30,7 +30,7 @@ public class Functions {
             .collect(Collectors.toUnmodifiableMap(FunctionDef::name, Functions::adapt));
 
     private static Function adapt(final FunctionDef definition) {
-        return new Function(definition.name(), definition.arity()) {
+        return new Function(definition.name(), definition.minArity(), definition.maxArity()) {
             @Override
             public double apply(final double... args) {
                 return definition.doubleBody().apply(args);

@@ -188,10 +188,17 @@ public class ExpressionBuilder {
         Expression.CONSTANTS.keySet().forEach(syntax::variable);
         // Other names could be declared in 0.4, but never matched anything
         this.variableNames.stream().filter(Syntax::isValidName).forEach(syntax::variable);
-        this.userFunctions.values().forEach(f -> syntax.function(
-                FunctionDef.of(f.getName(), f.getNumArguments(), f::apply)));
+        this.userFunctions.values().forEach(f -> syntax.function(convert(f)));
         this.userOperators.values().forEach(o -> addOperator(syntax, o));
         return new Expression(this.expression, syntax.build());
+    }
+
+    private static FunctionDef convert(final Function function) {
+        return FunctionDef.builder()
+                .name(function.getName())
+                .arity(function.getMinArguments(), function.getMaxArguments())
+                .doubleBody(function::apply)
+                .build();
     }
 
     private static void addOperator(final Syntax.Builder syntax, final Operator operator) {

@@ -15,10 +15,19 @@
  */
 package net.objecthunter.exp4j.formula;
 
+import net.objecthunter.exp4j.eval.DecimalStackEvaluator;
+import net.objecthunter.exp4j.eval.DoubleStackEvaluator;
+import net.objecthunter.exp4j.eval.Instruction;
+import net.objecthunter.exp4j.eval.Program;
 import net.objecthunter.exp4j.eval.Strategy;
+import net.objecthunter.exp4j.syntax.DoubleBody;
 import net.objecthunter.exp4j.syntax.Fixity;
 import net.objecthunter.exp4j.syntax.FunctionDef;
 import net.objecthunter.exp4j.syntax.OperatorDef;
+import net.objecthunter.exp4j.syntax.Parser;
+import net.objecthunter.exp4j.syntax.PrattParser;
+import net.objecthunter.exp4j.syntax.RecursiveDescentParser;
+import net.objecthunter.exp4j.syntax.ShuntingYardParser;
 import net.objecthunter.exp4j.syntax.Syntax;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,10 +39,13 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.stream.DoubleStream;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -199,6 +211,100 @@ class FormulaTest {
 
     private static BigDecimal factorial(final int n) {
         return IntStream.rangeClosed(1, n).mapToObj(BigDecimal::valueOf).reduce(BigDecimal.ONE, BigDecimal::multiply);
+    }
+
+    /** One function with any number of arguments, one with a range, and two with a body for a single count. */
+    private static final Syntax VARYING = Syntax.builder()
+            .variable("x")
+            .function(FunctionDef.builder().name("sum").arity(0, FunctionDef.UNLIMITED)
+                    .doubleBody(args -> DoubleStream.of(args).sum())
+                    .decimalBody((mc, args) -> Stream.of(args).reduce(BigDecimal.ZERO, BigDecimal::add))
+                    .build())
+            .function(FunctionDef.builder().name("percentage").arity(1, 2)
+                    .doubleBody(args -> args.length == 1 ? args[0] / 100 : args[0] * args[1] / 100)
+                    .decimalBody((mc, args) -> (args.length == 1 ? args[0] : args[0].multiply(args[1]))
+                            .divide(BigDecimal.valueOf(100), mc))
+                    .build())
+            .function(FunctionDef.builder().name("first").arity(1, 3)
+                    .doubleBody(DoubleBody.unary(a -> a))
+                    .decimalBody((mc, args) -> args[0])
+                    .build())
+            .function(FunctionDef.builder().name("minus").arity(2, 3)
+                    .doubleBody(DoubleBody.binary((a, b) -> a - b))
+                    .decimalBody((mc, args) -> args[0].subtract(args[1]))
+                    .build())
+            .build();
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            sum()                                         | 0
+            sum(x)                                        | 4
+            sum(1, 2, 3, x, 5)                            | 15
+            percentage(50)                                | 0.5
+            percentage(50, 200)                           | 100
+            sum(1, percentage(50, sum(100, 100)), sum())  | 101
+            first(7) + first(7, 8) + first(7, 8, 9)       | 21
+            minus(9, 2) * minus(9, 2, 100)                | 49
+            2 sum(x, 1)^2 - sum() + -sum(1, 1, 1)         | 47
+            sum(sum(sum(1), 2), sum(3, sum(4, 5, 6)), 7)  | 28
+            """)
+    void functionsTakeVaryingArgumentCounts(final String source, final String expected) {
+        final List<Parser> parsers = List.of(new PrattParser(), new ShuntingYardParser(), new RecursiveDescentParser());
+        for (final Parser parser : parsers) {
+            final Formula formula = Formula.parse(source, VARYING, parser);
+            for (final Strategy strategy : Strategy.values()) {
+                final String combination = parser.getClass().getSimpleName() + " " + strategy;
+                assertEquals(Double.parseDouble(expected), formula.toDouble(strategy).evaluate(4), combination);
+                assertDecimal(expected,
+                        formula.toDecimal(MathContext.DECIMAL128, strategy).evaluate(BigDecimal.valueOf(4)));
+            }
+        }
+    }
+
+    @Test
+    void anInstructionKnowsItsArgumentCount() {
+        final Formula formula = Formula.parse("sum(1, 2, x) + sum()", VARYING);
+        assertEquals(List.of("push 1", "push 2", "load x", "apply sum/3", "apply sum/0", "apply +/2"),
+                formula.program().instructions().stream().map(Instruction::toString).toList());
+        assertEquals(3, formula.program().stackSize());
+    }
+
+    @Test
+    void theStackIsCorrectAfterEveryCall() {
+        final Program program = Formula.parse("sum(1, 2, x) - sum() - first(5, 6)", VARYING).program();
+        final List<String> expected = List.of("[1.0]", "[1.0, 2.0]", "[1.0, 2.0, 4.0]", "[7.0]", "[7.0, 0.0]",
+                "[7.0]", "[7.0, 5.0]", "[7.0, 5.0, 6.0]", "[7.0, 5.0]", "[2.0]");
+        final List<String> doubles = new ArrayList<>();
+        new DoubleStackEvaluator(program).trace(new double[]{4}, (instruction, stack) -> doubles.add(stack.toString()));
+        assertEquals(expected, doubles);
+        final List<String> decimals = new ArrayList<>();
+        new DecimalStackEvaluator(program, MathContext.DECIMAL128).trace(new BigDecimal[]{new BigDecimal("4.0")},
+                (instruction, stack) -> decimals.add(stack.stream().map(BigDecimal::doubleValue).toList().toString()));
+        assertEquals(expected, decimals);
+    }
+
+    @Test
+    void anInstructionRejectsACountItsTargetDoesNotTake() {
+        final FunctionDef percentage = VARYING.function("percentage").orElseThrow();
+        final OperatorDef plus = Syntax.standard().trailingOperator("+").orElseThrow();
+        assertEquals(2, new Instruction.Apply(percentage, 2).argumentCount());
+        assertThrows(IllegalArgumentException.class, () -> new Instruction.Apply(percentage, 3));
+        assertThrows(IllegalArgumentException.class, () -> new Instruction.Apply(plus, 3));
+        // Without a count only a fixed number of arguments is unambiguous
+        assertEquals(new Instruction.Apply(plus, 2), new Instruction.Apply(plus));
+        assertThrows(IllegalArgumentException.class, () -> new Instruction.Apply(percentage));
+    }
+
+    @Test
+    void aCallCanHaveVeryManyArguments() {
+        final String source = "sum(" + "x,".repeat(9_999) + "x)";
+        for (final Parser parser : List.of(new PrattParser(), new ShuntingYardParser(), new RecursiveDescentParser())) {
+            final Formula formula = Formula.parse(source, VARYING, parser);
+            for (final Strategy strategy : Strategy.values()) {
+                assertEquals(40_000, formula.toDouble(strategy).evaluate(4));
+            }
+            assertDecimal("40000", formula.toDecimal().evaluate(BigDecimal.valueOf(4)));
+        }
     }
 
     @ParameterizedTest

@@ -47,11 +47,35 @@ public sealed interface Instruction {
         }
     }
 
-    /** Pops the arguments of an operator or function and pushes the result. */
-    record Apply(Applicable target) implements Instruction {
+    /**
+     * Pops the arguments of an operator or function and pushes the result.
+     *
+     * @param argumentCount how many values to pop
+     */
+    record Apply(Applicable target, int argumentCount) implements Instruction {
+        public Apply {
+            if (!target.accepts(argumentCount)) {
+                throw new IllegalArgumentException(
+                        "'" + target.label() + "' does not take " + argumentCount + " argument(s)");
+            }
+        }
+
+        /** For a target with a fixed number of arguments. */
+        public Apply(final Applicable target) {
+            this(target, fixedCount(target));
+        }
+
+        private static int fixedCount(final Applicable target) {
+            if (target.minArity() != target.maxArity()) {
+                throw new IllegalArgumentException(
+                        "'" + target.label() + "' takes a varying number of arguments, so the count is needed");
+            }
+            return target.minArity();
+        }
+
         @Override
         public String toString() {
-            return "apply " + target.label() + "/" + target.arity();
+            return "apply " + target.label() + "/" + argumentCount;
         }
     }
 }

@@ -73,9 +73,9 @@ public sealed interface Node {
     record ApplyNode(Applicable target, List<Node> children) implements Node {
         public ApplyNode {
             children = List.copyOf(children);
-            if (children.size() != target.arity()) {
-                throw new IllegalArgumentException("'" + target.label() + "' takes " + target.arity()
-                        + " argument(s) but got " + children.size());
+            if (!target.accepts(children.size())) {
+                throw new IllegalArgumentException("'" + target.label() + "' takes "
+                        + FunctionDef.argumentCounts(target) + " argument(s) but got " + children.size());
             }
         }
 

@@ -119,12 +119,12 @@ final class TokenCursor {
     }
 
     static Node call(final Token.FunctionToken token, final List<Node> arguments) {
-        final int arity = token.function().arity();
-        if (arguments.size() != arity) {
+        final FunctionDef function = token.function();
+        if (!function.accepts(arguments.size())) {
             throw SyntaxException.at(Kind.ARGUMENT_COUNT, token.position(), "Function '" + token.text() + "' takes "
-                    + arity + " argument(s) but got " + arguments.size());
+                    + FunctionDef.argumentCounts(function) + " argument(s) but got " + arguments.size());
         }
-        return new Node.ApplyNode(token.function(), arguments);
+        return new Node.ApplyNode(function, arguments);
     }
 
     static SyntaxException missingOperand(final Token found) {

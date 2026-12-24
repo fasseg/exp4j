@@ -15,7 +15,6 @@
  */
 package net.objecthunter.exp4j.eval;
 
-import net.objecthunter.exp4j.syntax.Applicable;
 import net.objecthunter.exp4j.syntax.DoubleBody;
 
 import java.util.List;
@@ -40,7 +39,8 @@ public final class DoubleStackEvaluator implements DoubleEvaluator {
     private final int[] slots;
     private final DoubleUnaryOperator[] unary;
     private final DoubleBinaryOperator[] binary;
-    private final Applicable[] calls;
+    private final DoubleBody[] calls;
+    private final int[] argumentCounts;
 
     public DoubleStackEvaluator(final Program program) {
         final int length = program.instructions().size();
@@ -50,7 +50,8 @@ public final class DoubleStackEvaluator implements DoubleEvaluator {
         this.slots = new int[length];
         this.unary = new DoubleUnaryOperator[length];
         this.binary = new DoubleBinaryOperator[length];
-        this.calls = new Applicable[length];
+        this.calls = new DoubleBody[length];
+        this.argumentCounts = new int[length];
         for (int i = 0; i < length; i++) {
             prepare(i, program.instructions().get(i));
         }
@@ -64,7 +65,7 @@ public final class DoubleStackEvaluator implements DoubleEvaluator {
                 codes[index] = Code.LOAD;
                 slots[index] = load.slot();
             }
-            case Instruction.Apply(Applicable target) -> prepareApply(index, target);
+            case Instruction.Apply apply -> prepareApply(index, apply);
         }
     }
 
@@ -73,19 +74,20 @@ public final class DoubleStackEvaluator implements DoubleEvaluator {
         numbers[index] = value;
     }
 
-    private void prepareApply(final int index, final Applicable target) {
-        switch (target.doubleBody()) {
-            case DoubleBody.Unary body when target.arity() == 1 -> {
+    private void prepareApply(final int index, final Instruction.Apply apply) {
+        switch (apply.target().doubleBody()) {
+            case DoubleBody.Unary body when apply.argumentCount() == 1 -> {
                 codes[index] = Code.UNARY;
                 unary[index] = body.operator();
             }
-            case DoubleBody.Binary body when target.arity() == 2 -> {
+            case DoubleBody.Binary body when apply.argumentCount() == 2 -> {
                 codes[index] = Code.BINARY;
                 binary[index] = body.operator();
             }
-            default -> {
+            case DoubleBody body -> {
                 codes[index] = Code.CALL;
-                calls[index] = target;
+                calls[index] = body;
+                argumentCounts[index] = apply.argumentCount();
             }
         }
     }
@@ -131,11 +133,11 @@ public final class DoubleStackEvaluator implements DoubleEvaluator {
                 return size - 1;
             }
             default -> {
-                final int arity = calls[index].arity();
-                final int first = size - arity;
-                final double[] arguments = new double[arity];
-                System.arraycopy(stack, first, arguments, 0, arity);
-                stack[first] = calls[index].doubleBody().apply(arguments);
+                final int count = argumentCounts[index];
+                final int first = size - count;
+                final double[] arguments = new double[count];
+                System.arraycopy(stack, first, arguments, 0, count);
+                stack[first] = calls[index].apply(arguments);
                 return first + 1;
             }
         }
