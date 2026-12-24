@@ -17,8 +17,6 @@ package net.objecthunter.exp4j;
 
 import org.junit.Test;
 
-import javax.script.ScriptEngine;
-import javax.script.ScriptEngineManager;
 import java.util.Formatter;
 import java.util.Random;
 
@@ -49,9 +47,6 @@ public class PerformanceTest {
         System.out.print(sb.toString());
         sb.setLength(0);
 
-        int js = benchJavaScript();
-        double jsRate = (double) js / (double) BENCH_TIME;
-        fmt.format("| %-22s | %25.2f | %22.2f %% |%n", "JSR-223 (Java Script)", jsRate, jsRate * 100 / mathRate);
         fmt.format("+------------------------+---------------------------+--------------------------+%n");
         System.out.print(sb.toString());
     }
@@ -85,30 +80,6 @@ public class PerformanceTest {
             y = rnd.nextDouble();
             val = Math.log(x) - y * (Math.sqrt(Math.pow(x, Math.cos(y))));
             count++;
-        }
-        return count;
-    }
-
-    private int benchJavaScript() throws Exception {
-        ScriptEngineManager mgr = new ScriptEngineManager();
-        ScriptEngine engine = mgr.getEngineByName("JavaScript");
-        long timeout = BENCH_TIME;
-        long time;
-        double x, y, val, rate;
-        int count = 0;
-        Random rnd = new Random();
-        if (engine == null) {
-            System.err.println("Unable to instantiate javascript engine. skipping naive JS bench.");
-            return -1;
-        } else {
-            time = System.currentTimeMillis() + (1000 * timeout);
-            while (time > System.currentTimeMillis()) {
-                x = rnd.nextDouble();
-                y = rnd.nextDouble();
-                engine.eval("Math.log(" + x + ") - " + y + "* (Math.sqrt(" + x + "^Math.cos(" + y + ")))");
-                count++;
-            }
-            rate = count / timeout;
         }
         return count;
     }

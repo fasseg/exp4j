@@ -15,31 +15,53 @@
  */
 package net.objecthunter.exp4j;
 
-import net.objecthunter.exp4j.function.Function;
-import net.objecthunter.exp4j.function.Functions;
-import net.objecthunter.exp4j.operator.Operator;
-import net.objecthunter.exp4j.tokenizer.*;
+import net.objecthunter.exp4j.eval.DoubleEvaluator;
+import net.objecthunter.exp4j.eval.DoubleStackEvaluator;
+import net.objecthunter.exp4j.eval.Program;
+import net.objecthunter.exp4j.syntax.Lexer;
+import net.objecthunter.exp4j.syntax.ShuntingYardParser;
+import net.objecthunter.exp4j.syntax.Syntax;
+import net.objecthunter.exp4j.syntax.SyntaxException;
+import net.objecthunter.exp4j.syntax.Token;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 
+/**
+ * An expression in {@code double} precision with settable variables. Not thread-safe because of
+ * {@link #setVariable}; see {@link net.objecthunter.exp4j.formula.Formula} for the immutable API with BigDecimal
+ * support.
+ */
 public class Expression {
 
-    private final Token[] tokens;
+    /** The constants are variables here, so that they can be changed. */
+    static final Map<String, Double> CONSTANTS = Map.of(
+            "pi", Math.PI,
+            "π", Math.PI,
+            "e", Math.E,
+            "φ", (1d + Math.sqrt(5d)) / 2d);
 
-    private final Map<String, Double> variables;
+    private final Syntax syntax;
 
-    private final Set<String> userFunctionNames;
+    /** The slots of the variables that the expression uses. */
+    private final int[] usedSlots;
 
-    private static Map<String, Double> createDefaultVariables() {
-        final Map<String, Double> vars = new HashMap<>(4);
-        vars.put("pi", Math.PI);
-        vars.put("π", Math.PI);
-        vars.put("φ", 1.61803398874d);
-        vars.put("e", Math.E);
-        return vars;
-    }
+    /** Null if {@link #problem} is set. */
+    private final DoubleEvaluator evaluator;
+
+    /** A missing operand or a wrong number of arguments; reported by validate() and evaluate(). */
+    private final SyntaxException problem;
+
+    /** The values by slot, the index in the list of declared variables. */
+    private final double[] values;
+
+    private final boolean[] assigned;
 
     /**
      * Creates a new expression that is a copy of the existing one.
@@ -47,168 +69,145 @@ public class Expression {
      * @param existing the expression to copy
      */
     public Expression(final Expression existing) {
-        this.tokens = Arrays.copyOf(existing.tokens, existing.tokens.length);
-        this.variables = new HashMap<>();
-        this.variables.putAll(existing.variables);
-        this.userFunctionNames = new HashSet<>(existing.userFunctionNames);
+        this.syntax = existing.syntax;
+        this.usedSlots = existing.usedSlots;
+        this.evaluator = existing.evaluator;
+        this.problem = existing.problem;
+        this.values = existing.values.clone();
+        this.assigned = existing.assigned.clone();
     }
 
-    Expression(final Token[] tokens) {
-        this.tokens = tokens;
-        this.variables = createDefaultVariables();
-        this.userFunctionNames = Collections.emptySet();
+    Expression(final String source, final Syntax syntax) {
+        final List<Token> tokens = tokenize(source, syntax);
+        DoubleEvaluator compiled = null;
+        SyntaxException deferred = null;
+        try {
+            compiled = new DoubleStackEvaluator(
+                    Program.compile(new ShuntingYardParser().parse(tokens, syntax), syntax.variables()));
+        } catch (final SyntaxException e) {
+            if (e.kind() != SyntaxException.Kind.MISSING_OPERAND && e.kind() != SyntaxException.Kind.ARGUMENT_COUNT) {
+                throw e;
+            }
+            deferred = e;
+        }
+        this.syntax = syntax;
+        this.evaluator = compiled;
+        this.problem = deferred;
+        this.usedSlots = findUsedSlots(tokens, syntax.variables());
+        this.values = new double[syntax.variables().size()];
+        this.assigned = new boolean[values.length];
+        this.clearVariables();
     }
 
-    Expression(final Token[] tokens, Set<String> userFunctionNames) {
-        this.tokens = tokens;
-        this.variables = createDefaultVariables();
-        this.userFunctionNames = userFunctionNames;
+    private static int[] findUsedSlots(final List<Token> tokens, final List<String> variables) {
+        final int[] slots = new int[variables.size()];
+        int count = 0;
+        for (int slot = 0; slot < slots.length; slot++) {
+            if (uses(tokens, variables.get(slot))) {
+                slots[count++] = slot;
+            }
+        }
+        return Arrays.copyOf(slots, count);
+    }
+
+    private static boolean uses(final List<Token> tokens, final String variable) {
+        for (final Token token : tokens) {
+            if (token instanceof Token.VariableToken(String name, int position) && name.equals(variable)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<Token> tokenize(final String source, final Syntax syntax) {
+        try {
+            return Lexer.tokenize(source, syntax);
+        } catch (final SyntaxException e) {
+            if (e.kind() == SyntaxException.Kind.MALFORMED_NUMBER) {
+                throw new NumberFormatException(e.getMessage());
+            }
+            throw e;
+        }
     }
 
     public Expression setVariable(final String name, final double value) {
         this.checkVariableName(name);
-        this.variables.put(name, value);
+        final int slot = this.syntax.variables().indexOf(name);
+        if (slot >= 0) {
+            this.values[slot] = value;
+            this.assigned[slot] = true;
+        }
         return this;
     }
 
-    private void checkVariableName(String name) {
-        if (this.userFunctionNames.contains(name) || Functions.getBuiltinFunction(name) != null) {
+    private void checkVariableName(final String name) {
+        if (this.syntax.function(name).isPresent()) {
             throw new IllegalArgumentException("The variable name '" + name + "' is invalid. Since there exists a function with the same name");
         }
     }
 
-    public Expression setVariables(Map<String, Double> variables) {
-        for (Map.Entry<String, Double> v : variables.entrySet()) {
+    public Expression setVariables(final Map<String, Double> variables) {
+        for (final Map.Entry<String, Double> v : variables.entrySet()) {
             this.setVariable(v.getKey(), v.getValue());
         }
         return this;
     }
 
+    /**
+     * Forget all variable values. The constants get their original values back.
+     *
+     * @return this expression
+     */
     public Expression clearVariables() {
-        this.variables.clear();
+        Arrays.fill(this.assigned, false);
+        CONSTANTS.forEach(this::setVariable);
         return this;
     }
 
     public Set<String> getVariableNames() {
-        final Set<String> variables = new HashSet<>();
-        for (final Token t : tokens) {
-            if (t.getType() == Token.TOKEN_VARIABLE)
-                variables.add(((VariableToken) t).getName());
+        final Set<String> names = new HashSet<>();
+        for (final int slot : this.usedSlots) {
+            names.add(this.syntax.variables().get(slot));
         }
-        return variables;
+        return names;
     }
 
-    public ValidationResult validate(boolean checkVariablesSet) {
+    public ValidationResult validate(final boolean checkVariablesSet) {
         final List<String> errors = new ArrayList<>(0);
         if (checkVariablesSet) {
-            /* check that all vars have a value set */
-            for (final Token t : this.tokens) {
-                if (t.getType() == Token.TOKEN_VARIABLE) {
-                    final String var = ((VariableToken) t).getName();
-                    if (!variables.containsKey(var)) {
-                        errors.add("The setVariable '" + var + "' has not been set");
-                    }
+            for (final int slot : this.usedSlots) {
+                if (!this.assigned[slot]) {
+                    errors.add("The variable '" + this.syntax.variables().get(slot) + "' has not been set");
                 }
             }
         }
-
-        /* Check if the number of operands, functions and operators match.
-           The idea is to increment a counter for operands and decrease it for operators.
-           When a function occurs the number of available arguments has to be greater
-           than or equals to the function's expected number of arguments.
-           The count has to be larger than 1 at all times and exactly 1 after all tokens
-           have been processed */
-        int count = 0;
-        for (Token tok : this.tokens) {
-            switch (tok.getType()) {
-                case Token.TOKEN_NUMBER:
-                case Token.TOKEN_VARIABLE:
-                    count++;
-                    break;
-                case Token.TOKEN_FUNCTION:
-                    final Function func = ((FunctionToken) tok).getFunction();
-                    final int argsNum = func.getNumArguments();
-                    if (argsNum > count) {
-                        errors.add("Not enough arguments for '" + func.getName() + "'");
-                    }
-                    if (argsNum > 1) {
-                        count -= argsNum - 1;
-                    } else if (argsNum == 0) {
-                        // see https://github.com/fasseg/exp4j/issues/59
-                        count++;
-                    }
-                    break;
-                case Token.TOKEN_OPERATOR:
-                    Operator op = ((OperatorToken) tok).getOperator();
-                    if (op.getNumOperands() == 2) {
-                        count--;
-                    }
-                    break;
-            }
-            if (count < 1) {
-                errors.add("Too many operators");
-                return new ValidationResult(false, errors);
-            }
+        if (this.problem != null) {
+            // Callers may compare this text, so it stays as it was in 0.4
+            errors.add(this.problem.kind() == SyntaxException.Kind.MISSING_OPERAND
+                    ? "Too many operators"
+                    : this.problem.getMessage());
         }
-        if (count > 1) {
-            errors.add("Too many operands");
-        }
-        return errors.size() == 0 ? ValidationResult.SUCCESS : new ValidationResult(false, errors);
-
+        return errors.isEmpty() ? ValidationResult.SUCCESS : new ValidationResult(false, errors);
     }
 
     public ValidationResult validate() {
         return validate(true);
     }
 
-    public Future<Double> evaluateAsync(ExecutorService executor) {
+    public Future<Double> evaluateAsync(final ExecutorService executor) {
         return executor.submit(this::evaluate);
     }
 
     public double evaluate() {
-        final ArrayStack output = new ArrayStack();
-        for (Token t : tokens) {
-            if (t.getType() == Token.TOKEN_NUMBER) {
-                output.push(((NumberToken) t).getValue());
-            } else if (t.getType() == Token.TOKEN_VARIABLE) {
-                final String name = ((VariableToken) t).getName();
-                final Double value = this.variables.get(name);
-                if (value == null) {
-                    throw new IllegalArgumentException("No value has been set for the setVariable '" + name + "'.");
-                }
-                output.push(value);
-            } else if (t.getType() == Token.TOKEN_OPERATOR) {
-                OperatorToken op = (OperatorToken) t;
-                if (output.size() < op.getOperator().getNumOperands()) {
-                    throw new IllegalArgumentException("Invalid number of operands available for '" + op.getOperator().getSymbol() + "' operator");
-                }
-                if (op.getOperator().getNumOperands() == 2) {
-                    /* pop the operands and push the result of the operation */
-                    double rightArg = output.pop();
-                    double leftArg = output.pop();
-                    output.push(op.getOperator().apply(leftArg, rightArg));
-                } else if (op.getOperator().getNumOperands() == 1) {
-                    /* pop the operand and push the result of the operation */
-                    double arg = output.pop();
-                    output.push(op.getOperator().apply(arg));
-                }
-            } else if (t.getType() == Token.TOKEN_FUNCTION) {
-                FunctionToken func = (FunctionToken) t;
-                final int numArguments = func.getFunction().getNumArguments();
-                if (output.size() < numArguments) {
-                    throw new IllegalArgumentException("Invalid number of arguments available for '" + func.getFunction().getName() + "' function");
-                }
-                /* collect the arguments from the stack */
-                double[] args = new double[numArguments];
-                for (int j = numArguments - 1; j >= 0; j--) {
-                    args[j] = output.pop();
-                }
-                output.push(func.getFunction().apply(args));
+        if (this.problem != null) {
+            throw new IllegalArgumentException(this.problem.getMessage(), this.problem);
+        }
+        for (final int slot : this.usedSlots) {
+            if (!this.assigned[slot]) {
+                throw new IllegalArgumentException("No value has been set for the variable '"
+                        + this.syntax.variables().get(slot) + "'.");
             }
         }
-        if (output.size() > 1) {
-            throw new IllegalArgumentException("Invalid number of items on the output queue. Might be caused by an invalid number of arguments for a function.");
-        }
-        return output.pop();
+        return this.evaluator.evaluate(this.values);
     }
 }

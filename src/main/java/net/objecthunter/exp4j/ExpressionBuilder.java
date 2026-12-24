@@ -17,9 +17,11 @@
 package net.objecthunter.exp4j;
 
 import net.objecthunter.exp4j.function.Function;
-import net.objecthunter.exp4j.function.Functions;
 import net.objecthunter.exp4j.operator.Operator;
-import net.objecthunter.exp4j.shuntingyard.ShuntingYard;
+import net.objecthunter.exp4j.syntax.Fixity;
+import net.objecthunter.exp4j.syntax.FunctionDef;
+import net.objecthunter.exp4j.syntax.OperatorDef;
+import net.objecthunter.exp4j.syntax.Syntax;
 
 import java.util.*;
 
@@ -182,25 +184,39 @@ public class ExpressionBuilder {
      * @return an {@link Expression} instance which can be used to evaluate the result of the expression
      */
     public Expression build() {
-        if (expression.length() == 0) {
-            throw new IllegalArgumentException("The expression can not be empty");
-        }
+        final Syntax.Builder syntax = Syntax.builder().implicitMultiplication(this.implicitMultiplication);
+        Expression.CONSTANTS.keySet().forEach(syntax::variable);
+        // Other names could be declared in 0.4, but never matched anything
+        this.variableNames.stream().filter(Syntax::isValidName).forEach(syntax::variable);
+        this.userFunctions.values().forEach(f -> syntax.function(
+                FunctionDef.of(f.getName(), f.getNumArguments(), f::apply)));
+        this.userOperators.values().forEach(o -> addOperator(syntax, o));
+        return new Expression(this.expression, syntax.build());
+    }
 
-        /* set the constants' varibale names */
-        variableNames.add("pi");
-        variableNames.add("π");
-        variableNames.add("e");
-        variableNames.add("φ");
-
-        /* Check if there are duplicate vars/functions */
-        for (String var : variableNames) {
-            if (Functions.getBuiltinFunction(var) != null || userFunctions.containsKey(var)) {
-                throw new IllegalArgumentException("A variable can not have the same name as a function [" + var + "]");
+    private static void addOperator(final Syntax.Builder syntax, final Operator operator) {
+        switch (operator.getNumOperands()) {
+            case 1 -> {
+                syntax.operator(convert(operator, Fixity.PREFIX));
+                if (operator.isLeftAssociative()) {
+                    // 0.4 did not distinguish the two positions
+                    syntax.operator(convert(operator, Fixity.POSTFIX));
+                }
             }
+            case 2 -> syntax.operator(
+                    convert(operator, operator.isLeftAssociative() ? Fixity.INFIX_LEFT : Fixity.INFIX_RIGHT));
+            default -> throw new IllegalArgumentException(
+                    "The operator '" + operator.getSymbol() + "' must have one or two operands");
         }
+    }
 
-        return new Expression(ShuntingYard.convertToRPN(this.expression, this.userFunctions, this.userOperators,
-                this.variableNames, this.implicitMultiplication), this.userFunctions.keySet());
+    private static OperatorDef convert(final Operator operator, final Fixity fixity) {
+        return OperatorDef.builder()
+                .symbol(operator.getSymbol())
+                .fixity(fixity)
+                .precedence(operator.getPrecedence())
+                .doubleBody(operator::apply)
+                .build();
     }
 
 }

@@ -15,10 +15,7 @@
  */
 package net.objecthunter.exp4j;
 
-import net.objecthunter.exp4j.function.Functions;
 import net.objecthunter.exp4j.operator.Operator;
-import net.objecthunter.exp4j.operator.Operators;
-import net.objecthunter.exp4j.tokenizer.*;
 import org.junit.Ignore;
 import org.junit.Test;
 
@@ -32,33 +29,19 @@ import static org.junit.Assert.*;
 public class ExpressionTest {
     @Test
     public void testExpression1() {
-        Token[] tokens = new Token[]{
-                new NumberToken(3d),
-                new NumberToken(2d),
-                new OperatorToken(Operators.getBuiltinOperator('+', 2))
-        };
-        Expression exp = new Expression(tokens);
+        Expression exp = new ExpressionBuilder("3+2").build();
         assertEquals(5d, exp.evaluate(), 0d);
     }
 
     @Test
     public void testExpression2() {
-        Token[] tokens = new Token[]{
-                new NumberToken(1d),
-                new FunctionToken(Functions.getBuiltinFunction("log")),
-        };
-        Expression exp = new Expression(tokens);
+        Expression exp = new ExpressionBuilder("log(1)").build();
         assertEquals(0d, exp.evaluate(), 0d);
     }
 
     @Test
     public void testGetVariableNames1() {
-        Token[] tokens = new Token[]{
-                new VariableToken("a"),
-                new VariableToken("b"),
-                new OperatorToken(Operators.getBuiltinOperator('+', 2))
-        };
-        Expression exp = new Expression(tokens);
+        Expression exp = new ExpressionBuilder("a+b").variables("a", "b").build();
 
         assertEquals(2, exp.getVariableNames().size());
     }

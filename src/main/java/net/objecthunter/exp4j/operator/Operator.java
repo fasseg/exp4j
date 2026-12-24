@@ -15,6 +15,8 @@
  */
 package net.objecthunter.exp4j.operator;
 
+import net.objecthunter.exp4j.syntax.OperatorDef;
+
 /**
  * Class representing operators that can be used in an expression
  */
@@ -22,7 +24,7 @@ public abstract class Operator {
     /**
      * The precedence value for the addition operation
      */
-    public static final int PRECEDENCE_ADDITION = 500;
+    public static final int PRECEDENCE_ADDITION = OperatorDef.PRECEDENCE_ADDITION;
     /**
      * The precedence value for the subtraction operation
      */
@@ -30,7 +32,7 @@ public abstract class Operator {
     /**
      * The precedence value for the multiplication operation
      */
-    public static final int PRECEDENCE_MULTIPLICATION = 1000;
+    public static final int PRECEDENCE_MULTIPLICATION = OperatorDef.PRECEDENCE_MULTIPLICATION;
     /**
      * The precedence value for the division operation
      */
@@ -42,11 +44,11 @@ public abstract class Operator {
     /**
      * The precedence value for the power operation
      */
-    public static final int PRECEDENCE_POWER = 10000;
+    public static final int PRECEDENCE_POWER = OperatorDef.PRECEDENCE_POWER;
     /**
      * The precedence value for the unary minus operation
      */
-    public static final int PRECEDENCE_UNARY_MINUS = 5000;
+    public static final int PRECEDENCE_UNARY_MINUS = OperatorDef.PRECEDENCE_SIGN;
     /**
      * The precedence value for the unary plus operation
      */
@@ -55,8 +57,7 @@ public abstract class Operator {
     /**
      * The set of allowed operator chars
      */
-    public static final char[] ALLOWED_OPERATOR_CHARS = {'+', '-', '*', '/', '%', '^', '!', '#', '§',
-            '$', '&', ';', ':', '~', '<', '>', '|', '=', '÷', '√', '∛', '⌈', '⌊'};
+    public static final char[] ALLOWED_OPERATOR_CHARS = OperatorDef.SYMBOL_CHARACTERS.toCharArray();
 
     private final int numOperands;
     private final boolean leftAssociative;
@@ -71,9 +72,8 @@ public abstract class Operator {
      * @param leftAssociative  set to true if the operator is left associative, false if it is right associative
      * @param precedence       the precedence value of the operator
      */
-    public Operator(String symbol, int numberOfOperands, boolean leftAssociative,
-                    int precedence) {
-        super();
+    public Operator(final String symbol, final int numberOfOperands, final boolean leftAssociative,
+                    final int precedence) {
         this.numOperands = numberOfOperands;
         this.leftAssociative = leftAssociative;
         this.symbol = symbol;
@@ -86,13 +86,8 @@ public abstract class Operator {
      * @param ch the char to check
      * @return true if the char is allowed an an operator symbol, false otherwise
      */
-    public static boolean isAllowedOperatorChar(char ch) {
-        for (char allowed : ALLOWED_OPERATOR_CHARS) {
-            if (ch == allowed) {
-                return true;
-            }
-        }
-        return false;
+    public static boolean isAllowedOperatorChar(final char ch) {
+        return OperatorDef.isSymbolCharacter(ch);
     }
 
     /**

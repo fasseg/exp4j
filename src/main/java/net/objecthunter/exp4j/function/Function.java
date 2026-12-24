@@ -16,6 +16,8 @@
 
 package net.objecthunter.exp4j.function;
 
+import net.objecthunter.exp4j.syntax.FunctionDef;
+
 /**
  * A class representing a Function which can be used in an expression
  */
@@ -31,7 +33,7 @@ public abstract class Function {
      * @param name         the name of the Function
      * @param numArguments the number of arguments the function takes
      */
-    public Function(String name, int numArguments) {
+    public Function(final String name, final int numArguments) {
         if (numArguments < 0) {
             throw new IllegalArgumentException("The number of function arguments can not be less than 0 for '" +
                     name + "'");
@@ -49,7 +51,7 @@ public abstract class Function {
      *
      * @param name the name of the Function
      */
-    public Function(String name) {
+    public Function(final String name) {
         this(name, 1);
     }
 
@@ -86,6 +88,7 @@ public abstract class Function {
      * @deprecated since 0.4.5 All unicode letters are allowed to be used in function names since 0.4.3. This API
      * Function can be safely ignored. Checks for function name validity can be done using Character.isLetter() et al.
      */
+    @Deprecated
     public static char[] getAllowedFunctionCharacters() {
         char[] chars = new char[53];
         int count = 0;
@@ -100,25 +103,6 @@ public abstract class Function {
     }
 
     public static boolean isValidFunctionName(final String name) {
-        if (name == null) {
-            return false;
-        }
-
-        final int size = name.length();
-
-        if (size == 0) {
-            return false;
-        }
-
-        for (int i = 0; i < size; i++) {
-            final char c = name.charAt(i);
-            if (Character.isLetter(c) || c == '_') {
-                continue;
-            } else if (Character.isDigit(c) && i > 0) {
-                continue;
-            }
-            return false;
-        }
-        return true;
+        return FunctionDef.isValidName(name);
     }
 }
