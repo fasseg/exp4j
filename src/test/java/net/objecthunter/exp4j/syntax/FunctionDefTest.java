@@ -55,6 +55,16 @@ class FunctionDefTest {
         assertEquals(1, function.minArity());
         assertEquals(1, function.maxArity());
         assertTrue(function.decimalBody().isEmpty());
+        assertTrue(function.complexBody().isEmpty());
+    }
+
+    @Test
+    void aComplexBodyIsOptional() {
+        assertTrue(new FunctionDef("f", 2, BODY, Optional.empty()).complexBody().isEmpty());
+        assertTrue(FunctionDef.of("f", 2, BODY, (context, args) -> args[0]).complexBody().isEmpty());
+        final ComplexBody body = args -> args[0];
+        assertEquals(Optional.of(body),
+                FunctionDef.builder().name("f").doubleBody(BODY).complexBody(body).build().complexBody());
     }
 
     @Test

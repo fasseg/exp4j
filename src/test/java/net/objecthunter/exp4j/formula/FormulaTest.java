@@ -55,11 +55,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class FormulaTest {
 
     /** Uses every built-in function with arguments in its domain. */
-    private static final List<String> ALL_FUNCTIONS = List.of(
+    static final List<String> ALL_FUNCTIONS = List.of(
             "abs(-x)", "signum(-x)", "ceil(7x)", "floor(7x)", "sqrt(x)", "cbrt(x)", "exp(x)", "expm1(x)", "log(x)",
             "log1p(x)", "log2(x)", "log10(x)", "logb(3, x)", "pow(x, y)", "sin(x)", "cos(x)", "tan(x)", "csc(x)",
             "sec(x)", "cot(x)", "asin(x)", "acos(x)", "atan(x)", "sinh(x)", "cosh(x)", "tanh(x)", "csch(x)",
-            "sech(x)", "coth(x)", "toradian(x)", "todegree(x)", "x+y", "x-y", "x*y", "x/y", "7x%y", "x^y", "-x", "+x",
+            "sech(x)", "coth(x)", "toradian(x)", "todegree(x)", "re(x)", "im(x)", "arg(x)", "conj(x)", "x+y", "x-y",
+            "x*y", "x/y", "7x%y", "x^y", "-x", "+x",
             "pi*π*e*φ", "2 sin(x)^2 - 3/(y + 1) + -x^2 % 0.3");
 
     private static void assertDecimal(final String expected, final BigDecimal actual) {

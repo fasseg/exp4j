@@ -4,6 +4,13 @@
 
 ### Added
 
+- Complex numbers: `Formula.toComplex()` calculates in `double` precision with the new type `Complex`, so that
+  `sqrt(-4)` is `2i`. Wherever `double` mode has a result, complex mode gives the same one. `ComplexMath` has the
+  functions for direct use.
+- The constant `i` and the functions `re`, `im`, `arg` and `conj`.
+- `complexBody` in the builders of `FunctionDef` and `OperatorDef`, and `ConstantDef.ofComplex`. A function or
+  operator without a complex body takes real numbers in complex mode.
+- The command line option `--complex`.
 - Functions can take a varying number of arguments: a range such as 1 to 2, or any number. In the new API it is
   `FunctionDef.builder().arity(1, FunctionDef.UNLIMITED)`, in the old one `new Function("sum", 1, Function.UNLIMITED)`.
 - `Applicable.minArity()`, `maxArity()` and `accepts(count)`.
@@ -18,8 +25,14 @@
 - The record `FunctionDef` has the components `minArity` and `maxArity` instead of `arity`. The method `arity()` still
   exists and returns the smallest number.
 - The record `Instruction.Apply` has the new component `argumentCount`, the number of arguments of the call.
-- The constructors of 0.5.0 still exist for both records. A pattern that takes one of them apart needs the new
+- The records `FunctionDef` and `OperatorDef` have the new component `complexBody`, and `ConstantDef` has
+  `complexValue`.
+- The constructors of 0.5.0 still exist for these records. A pattern that takes one of them apart needs the new
   components.
+- `i`, `re`, `im`, `arg` and `conj` are built-in names now. A variable named `i` still works and hides the constant.
+  A variable named `re`, `im`, `arg` or `conj` is refused, as one named `sin` is. An expression that uses `i` without
+  declaring it is no longer refused by `Formula.parse` but by `toDouble()` and `toDecimal()`. The old API with
+  `ExpressionBuilder` is not affected: there all five are still free for variables.
 
 ### Deprecated
 

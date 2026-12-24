@@ -19,11 +19,23 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.Optional;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class OperatorDefTest {
+
+    @Test
+    void theConstructorOfVersion05StillExists() {
+        final OperatorDef operator =
+                new OperatorDef("#", Fixity.POSTFIX, 7, args -> args[0], Optional.empty());
+        assertTrue(operator.complexBody().isEmpty());
+        assertTrue(OperatorDef.builder().symbol("#").doubleBody(args -> args[0]).build().complexBody().isEmpty());
+        assertTrue(OperatorDef.builder().symbol("#").doubleBody(args -> args[0])
+                .complexBody(args -> args[0]).build().complexBody().isPresent());
+    }
 
     private static OperatorDef operator(final String symbol) {
         return OperatorDef.builder().symbol(symbol).doubleBody(args -> args[0]).build();

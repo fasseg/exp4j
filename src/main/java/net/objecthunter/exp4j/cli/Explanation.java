@@ -15,6 +15,8 @@
  */
 package net.objecthunter.exp4j.cli;
 
+import net.objecthunter.exp4j.complex.Complex;
+import net.objecthunter.exp4j.eval.ComplexStackEvaluator;
 import net.objecthunter.exp4j.eval.DecimalStackEvaluator;
 import net.objecthunter.exp4j.eval.DoubleStackEvaluator;
 import net.objecthunter.exp4j.eval.Instruction;
@@ -98,6 +100,14 @@ final class Explanation {
         new DecimalStackEvaluator(formula.program(), Formula.workingContext(context)).trace(slots,
                 (instruction, stack) -> appendStep(text, instruction,
                         stack.stream().map(value -> format(value.round(context))).toList()));
+        return text.append(NEW_LINE).toString();
+    }
+
+    static String complexSteps(final Formula formula, final Map<String, Complex> values) {
+        final StringBuilder text = header();
+        final Complex[] slots = formula.variables().stream().map(values::get).toArray(Complex[]::new);
+        new ComplexStackEvaluator(formula.program()).trace(slots, (instruction, stack) ->
+                appendStep(text, instruction, stack.stream().map(Complex::toString).toList()));
         return text.append(NEW_LINE).toString();
     }
 

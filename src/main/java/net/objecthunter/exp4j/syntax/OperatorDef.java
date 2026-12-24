@@ -29,9 +29,10 @@ import java.util.Optional;
  * @param precedence  binding strength, for example {@link #PRECEDENCE_ADDITION}
  * @param doubleBody  the {@code double} implementation
  * @param decimalBody the BigDecimal implementation, if there is one
+ * @param complexBody the complex implementation, if there is one
  */
 public record OperatorDef(String symbol, Fixity fixity, int precedence, DoubleBody doubleBody,
-                          Optional<DecimalBody> decimalBody) implements Applicable {
+                          Optional<DecimalBody> decimalBody, Optional<ComplexBody> complexBody) implements Applicable {
 
     /**
      * The characters that are always read as part of an operator. Others are only read that way where an operator
@@ -52,9 +53,16 @@ public record OperatorDef(String symbol, Fixity fixity, int precedence, DoubleBo
         Objects.requireNonNull(fixity, "fixity");
         Objects.requireNonNull(doubleBody, "doubleBody");
         Objects.requireNonNull(decimalBody, "decimalBody");
+        Objects.requireNonNull(complexBody, "complexBody");
         if (symbol.isEmpty() || !symbol.chars().allMatch(c -> isSymbolCharacter((char) c))) {
             throw new IllegalArgumentException("The operator symbol '" + symbol + "' is invalid");
         }
+    }
+
+    /** An operator without a complex implementation. */
+    public OperatorDef(final String symbol, final Fixity fixity, final int precedence, final DoubleBody doubleBody,
+                       final Optional<DecimalBody> decimalBody) {
+        this(symbol, fixity, precedence, doubleBody, decimalBody, Optional.empty());
     }
 
     public static Builder builder() {
@@ -108,6 +116,7 @@ public record OperatorDef(String symbol, Fixity fixity, int precedence, DoubleBo
         private int precedence = PRECEDENCE_ADDITION;
         private DoubleBody doubleBody;
         private DecimalBody decimalBody;
+        private ComplexBody complexBody;
 
         private Builder() {
         }
@@ -138,8 +147,15 @@ public record OperatorDef(String symbol, Fixity fixity, int precedence, DoubleBo
             return this;
         }
 
+        /** Optional; without it the operator takes only real numbers in complex mode. */
+        public Builder complexBody(final ComplexBody complexBody) {
+            this.complexBody = complexBody;
+            return this;
+        }
+
         public OperatorDef build() {
-            return new OperatorDef(symbol, fixity, precedence, doubleBody, Optional.ofNullable(decimalBody));
+            return new OperatorDef(symbol, fixity, precedence, doubleBody, Optional.ofNullable(decimalBody),
+                    Optional.ofNullable(complexBody));
         }
     }
 }

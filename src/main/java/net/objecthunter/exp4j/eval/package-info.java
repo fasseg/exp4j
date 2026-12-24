@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 /**
- * From syntax tree to number: a stack machine and a tree walker, each for {@code double} and BigDecimal.
+ * From syntax tree to number: a stack machine and a tree walker, each for {@code double}, BigDecimal and complex
+ * numbers.
  */
 package net.objecthunter.exp4j.eval;

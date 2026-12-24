@@ -56,6 +56,53 @@ class MainTest {
     }
 
     @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            sqrt(-4)            | 2.0i
+            (1 + 2i)(3 - i)     | 5.0 + 5.0i
+            i^2                 | -1.0
+            2 - 3i              | 2.0 - 3.0i
+            1/3                 | 0.3333333333333333
+            """)
+    void evaluatesWithComplexNumbers(final String expression, final String expected) {
+        assertEquals(Main.OK, run("--complex", expression));
+        assertEquals(expected + "\n", text(out));
+        assertEquals("", text(err));
+    }
+
+    @Test
+    void complexValuesAreWrittenLikeExpressions() {
+        assertEquals(Main.OK, run("--complex", "--evaluator", "tree", "z^2 + c", "z=1+2i", "c=-i"));
+        assertEquals("-3.0 + 3.0i\n", text(out));
+    }
+
+    @Test
+    void explainsComplexSteps() {
+        assertEquals(Main.OK, run("--complex", "--explain", "sqrt(x) i", "x=-4"));
+        assertTrue(text(out).contains("""
+                Stack after each step:
+                  load x           -4.0
+                  apply sqrt/1     2.0i
+                  push i           2.0i  1.0i
+                  apply */2        -2.0
+
+                -2.0
+                """), text(out));
+    }
+
+    @Test
+    void theImaginaryUnitNeedsTheComplexOption() {
+        assertEquals(Main.EXPRESSION_ERROR, run("2i + 1"));
+        assertEquals("Error: The constant 'i' is not a real number: it needs complex mode\n", text(err));
+        assertEquals("", text(out));
+    }
+
+    @Test
+    void aRealOnlyOperationReportsTheComplexNumber() {
+        assertEquals(Main.EXPRESSION_ERROR, run("--complex", "floor(1.5 + i)"));
+        assertEquals("Error: 'floor' needs real numbers, but got 1.5 + 1.0i\n", text(err));
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"pratt", "shunting-yard", "recursive-descent"})
     void everyParserAndEvaluatorCanBeSelected(final String parser) {
         assertEquals(Main.OK, run("--parser", parser, "--evaluator", "tree", "1+2*3"));
@@ -102,7 +149,8 @@ class MainTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "--nope 1", "--precision 0 1", "--precision x 1", "--precision", "--parser x 1",
-            "--evaluator x 1", "x x=abc", "1 foo", "1 =3", "1 sin=3", "1 2x=3"})
+            "--evaluator x 1", "x x=abc", "1 foo", "1 =3", "1 sin=3", "1 2x=3", "--complex --precision 5 1",
+            "--complex z z=abc", "--complex z z=1+", "--complex z z="})
     void reportsUsageErrors(final String commandLine) {
         final String[] args = commandLine.isEmpty() ? new String[0] : commandLine.split(" ");
         assertEquals(Main.USAGE_ERROR, run(args));
@@ -113,6 +161,7 @@ class MainTest {
     void showsHelp() {
         assertEquals(Main.OK, run("--help"));
         assertTrue(text(out).startsWith("Usage:"));
+        assertTrue(text(out).contains("--complex"));
     }
 
     @Test

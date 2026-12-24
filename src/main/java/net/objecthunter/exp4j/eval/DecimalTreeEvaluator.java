@@ -35,6 +35,7 @@ public final class DecimalTreeEvaluator implements DecimalEvaluator {
     public DecimalTreeEvaluator(final Node root, final List<String> variables, final MathContext context) {
         TreeDepth.check(root);
         Decimals.requireBodies(root);
+        Reals.requireConstants(root);
         this.root = root;
         this.variables = List.copyOf(variables);
         this.context = context;

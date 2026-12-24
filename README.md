@@ -1,6 +1,7 @@
 # exp4j
 
-exp4j evaluates mathematical expressions in Java, in `double` or with as many digits as you like.
+exp4j evaluates mathematical expressions in Java: in `double`, with as many digits as you like, or with complex
+numbers.
 
 ```java
 final double result = Formula.parse("3 sin(y) - 2/(x - 2)", "x", "y")
@@ -9,7 +10,7 @@ final double result = Formula.parse("3 sin(y) - 2/(x - 2)", "x", "y")
 ```
 
 - **One small jar, no dependencies.** Even the `BigDecimal` versions of `sin`, `exp` and `log` are written from scratch.
-- **Two precision modes.** Fast `double`, or [arbitrary precision](https://en.wikipedia.org/wiki/Arbitrary-precision_arithmetic) with `BigDecimal`.
+- **Three kinds of numbers.** Fast `double`, [arbitrary precision](https://en.wikipedia.org/wiki/Arbitrary-precision_arithmetic) with `BigDecimal`, or [complex numbers](https://en.wikipedia.org/wiki/Complex_number).
 - **Made for learning.** Three parsers and two evaluators to compare, with access to every step in between.
 
 > [!NOTE]
@@ -21,10 +22,11 @@ final double result = Formula.parse("3 sin(y) - 2/(x - 2)", "x", "y")
 - [Getting started](#getting-started)
 - [Command line](#command-line)
 - [Expression reference](#expression-reference)
-- [The two precision modes](#the-two-precision-modes)
+- [The three modes](#the-three-modes)
 - [Examples](#examples)
   - [Evaluating](#evaluating)
   - [Precision](#precision)
+  - [Complex numbers](#complex-numbers)
   - [Extending](#extending)
   - [Looking inside](#looking-inside)
   - [Small projects](#small-projects)
@@ -49,7 +51,7 @@ exp4j requires Java 21 and is available from [Maven Central](https://central.son
 </dependency>
 ```
 
-Using it takes three steps: parse, choose a precision, evaluate.
+Using it takes three steps: parse, choose the kind of number, evaluate.
 
 ```java
 final Formula formula = Formula.parse("x^2 / 3", "x");
@@ -63,6 +65,8 @@ System.out.println(formula.toDecimal(new MathContext(50)).evaluate(new BigDecima
 8.3333333333333333333333333333333333333333333333333
 ```
 
+`formula.toComplex()` calculates with [complex numbers](#complex-numbers).
+
 ## Command line
 
 The jar is also a program:
@@ -72,6 +76,8 @@ $ java -jar exp4j.jar "2 sin(x)" x=0.1
 0.1996668332936563
 $ java -jar exp4j.jar --precision 50 "2 sin(x)" x=0.1
 0.19966683329365630461362839682124405397983077603596
+$ java -jar exp4j.jar --complex "sqrt(-4) + (1 + 2i)^2"
+-3.0 + 6.0i
 ```
 
 <details>
@@ -119,6 +125,7 @@ Error: Mismatched parentheses: unexpected ']' at position 10
 | Option | Meaning |
 |---|---|
 | `--precision N` | Calculate with `BigDecimal` and N digits |
+| `--complex` | Calculate with complex numbers. A value is written like an expression: `z=1+2i` |
 | `--parser NAME` | `pratt` (default), `shunting-yard` or `recursive-descent` |
 | `--evaluator NAME` | `stack` (default) or `tree` |
 | `--explain` | Show tokens, postfix form, syntax tree and stack steps |
@@ -135,7 +142,7 @@ The exit code is 0 for a result, 1 for a problem with the expression and 2 for a
 |---|---|
 | Operators | `+` `-` `*` `/` `÷` `%` `^`, and the signs `+x` `-x` |
 | Brackets | `( )` `[ ]` `{ }` |
-| Constants | `pi` `π` `e` `φ` ([golden ratio](https://en.wikipedia.org/wiki/Golden_ratio)) |
+| Constants | `pi` `π` `e` `φ` ([golden ratio](https://en.wikipedia.org/wiki/Golden_ratio)), and `i` ([imaginary unit](https://en.wikipedia.org/wiki/Imaginary_unit)) in complex mode |
 | Numbers | `12` `.5` `6.02e23` |
 
 <details>
@@ -149,6 +156,7 @@ The exit code is 0 for a result, 1 for a problem with the expression and 2 for a
 | Trigonometry | `sin` `cos` `tan` `csc` `sec` `cot` `asin` `acos` `atan` |
 | Hyperbolic | `sinh` `cosh` `tanh` `csch` `sech` `coth` |
 | Angles | `toradian` `todegree` |
+| Complex numbers | `re` `im` `arg` `conj`; `abs` is the distance to zero |
 
 </details>
 
@@ -173,18 +181,30 @@ From strongest to weakest, following the usual
 
 </details>
 
-## The two precision modes
+## The three modes
 
-| | `toDouble()` | `toDecimal(context)` |
-|---|---|---|
-| Precision | [about 16 digits](https://en.wikipedia.org/wiki/Double-precision_floating-point_format) | as requested, 34 digits by default |
-| `0.1+0.2` | 0.30000000000000004 | 0.3 |
-| `sqrt(-1)` | NaN | `ArithmeticException` |
-| `log(0)` | -Infinity | `ArithmeticException` |
-| `1/0`, `1%0` | `ArithmeticException` | `ArithmeticException` |
+| | `toDouble()` | `toDecimal(context)` | `toComplex()` |
+|---|---|---|---|
+| Result | `double` | `BigDecimal` | [`Complex`](src/main/java/net/objecthunter/exp4j/complex/Complex.java) |
+| Precision | [about 16 digits](https://en.wikipedia.org/wiki/Double-precision_floating-point_format) | as requested, 34 digits by default | about 16 digits |
+| `0.1+0.2` | 0.30000000000000004 | 0.3 | 0.30000000000000004 |
+| `sqrt(-1)` | NaN | `ArithmeticException` | `i` |
+| `log(0)` | -Infinity | `ArithmeticException` | -Infinity |
+| `1/0`, `1%0` | `ArithmeticException` | `ArithmeticException` | `ArithmeticException` |
+| `2i` | refused | refused | `2i` |
 
 `BigDecimal` mode calculates with 10 extra digits and rounds once at the end, so `1/3*3` is 1. That does not make it
 exact: `sin(pi)` is tiny but not 0, because π is rounded.
+
+Complex mode continues `double` mode. Wherever `double` mode has a result, complex mode gives the same one. Where
+`double` mode gives NaN because no real number fits, complex mode gives the complex result.
+
+- `i` is the imaginary unit: `2i`, `3 - 2i`, `i^2`. A variable named `i` hides it. `toDouble()` and `toDecimal()`
+  refuse an expression that uses it.
+- A function with several possible values returns the
+  [principal value](https://en.wikipedia.org/wiki/Principal_value): `sqrt(-4)` is `2i` and `log(-1)` is `πi`.
+- `cbrt(-8)` is -2 as in `double` mode, but `(-8)^(1/3)` is the principal root `1 + 1.732i`.
+- `%`, `floor` and `ceil` are for real numbers and fail for others.
 
 ## Examples
 
@@ -413,13 +433,161 @@ System.out.println(DecimalMath.log2(new BigDecimal(1024), context));
 
 </details>
 
+### Complex numbers
+
+<details>
+<summary>Calculate with complex numbers</summary>
+
+```java
+for (final String source : List.of("sqrt(-4)", "(1 + 2i)(3 - i)", "i^2", "abs(3 + 4i)", "log(-1)")) {
+    System.out.println(source + " = " + Formula.parse(source).toComplex().evaluate());
+}
+```
+
+```text
+sqrt(-4) = 2.0i
+(1 + 2i)(3 - i) = 5.0 + 5.0i
+i^2 = -1.0
+abs(3 + 4i) = 5.0
+log(-1) = 3.141592653589793i
+```
+
+</details>
+
+<details>
+<summary>Solve a quadratic equation</summary>
+
+The same formula has no result in `double` mode if the roots are not real.
+
+```java
+final Formula root = Formula.parse("(-b + sqrt(b^2 - 4a c)) / (2a)", "a", "b", "c");
+
+System.out.println(root.toDouble().evaluate(1, 2, 5));
+System.out.println(root.toComplex().evaluate(Complex.of(1), Complex.of(2), Complex.of(5)));
+System.out.println(root.toComplex().evaluate(Complex.of(1), Complex.of(-3), Complex.of(2)));
+```
+
+```text
+NaN
+-1.0 + 2.0i
+2.0
+```
+
+</details>
+
+<details>
+<summary>Take a result apart</summary>
+
+```java
+final Complex z = Formula.parse("(3 + 4i) / (1 - 2i)").toComplex().evaluate();
+
+System.out.println(z);
+System.out.println(z.re() + " " + z.im() + " " + z.abs() + " " + z.arg());
+System.out.println(Formula.parse("re(z) + im(z)", "z").toComplex().evaluate(new Complex(3, 4)));
+```
+
+```text
+-1.0 + 2.0i
+-1.0 2.0 2.23606797749979 2.0344439357957027
+7.0
+```
+
+</details>
+
+<details>
+<summary>Draw the Mandelbrot set</summary>
+
+A point belongs to the [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set) if repeating `z^2 + c` from
+zero stays small.
+
+```java
+final ComplexFormula step = Formula.parse("z^2 + c", "z", "c").toComplex();
+
+for (double im = 1; im >= -1; im -= 0.25) {
+    final StringBuilder row = new StringBuilder();
+    for (double re = -2; re <= 0.5; re += 0.0625) {
+        final Complex c = new Complex(re, im);
+        Complex z = Complex.ZERO;
+        int steps = 0;
+        while (steps < 50 && z.abs() <= 2) {
+            z = step.evaluate(z, c);
+            steps++;
+        }
+        row.append(steps == 50 ? '#' : steps > 5 ? '+' : '.');
+    }
+    System.out.println(row);
+}
+```
+
+```text
+............................++++#........
+.......................++++++###++++.....
+...................+++++##############++.
+..........++++###++++##################+.
+#####################################+++.
+..........++++###++++##################+.
+...................+++++##############++.
+.......................++++++###++++.....
+............................++++#........
+```
+
+</details>
+
+<details>
+<summary>Add a function for complex numbers</summary>
+
+A function without a complex body, like `twice` here, still works in complex mode, but only for real numbers.
+
+```java
+final Syntax syntax = Syntax.builder()
+        .function(FunctionDef.builder()
+                .name("norm")
+                .doubleBody(args -> args[0] * args[0])
+                .complexBody(args -> Complex.of(args[0].re() * args[0].re() + args[0].im() * args[0].im()))
+                .build())
+        .function(FunctionDef.of("twice", 1, args -> 2 * args[0]))
+        .build();
+
+System.out.println(Formula.parse("norm(3 + 4i) + twice(1)", syntax).toComplex().evaluate());
+try {
+    Formula.parse("twice(i)", syntax).toComplex().evaluate();
+} catch (final ArithmeticException e) {
+    System.out.println(e.getMessage());
+}
+```
+
+```text
+27.0
+'twice' needs real numbers, but got 1.0i
+```
+
+</details>
+
+<details>
+<summary>Use the complex functions directly</summary>
+
+```java
+System.out.println(new Complex(1, 2).multiply(new Complex(3, -1)));
+System.out.println(ComplexMath.sqrt(Complex.of(-4)));
+System.out.println(ComplexMath.pow(Complex.I, 2));
+```
+
+```text
+5.0 + 5.0i
+2.0i
+-1.0
+```
+
+</details>
+
 ### Extending
 
 <details>
 <summary>Add a function</summary>
 
 The second body is for `BigDecimal` mode. It is optional; without it, `toDecimal` fails instead of quietly using
-`double`.
+`double`. In complex mode such a function takes real numbers; it can also get a
+[body for complex numbers](#complex-numbers).
 
 ```java
 final Syntax syntax = Syntax.builder()
@@ -833,7 +1001,7 @@ flowchart LR
     parser -->|syntax tree| program[Program]
     parser -->|syntax tree| walk[Tree walk]
     program -->|postfix form| stack[Stack machine]
-    stack --> result([double or BigDecimal])
+    stack --> result([double, BigDecimal or Complex])
     walk --> result
 ```
 

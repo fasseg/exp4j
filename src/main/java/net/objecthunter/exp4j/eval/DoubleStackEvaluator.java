@@ -42,6 +42,7 @@ public final class DoubleStackEvaluator implements DoubleEvaluator {
     private final DoubleBody[] calls;
     private final int[] argumentCounts;
 
+    /** @throws UnsupportedOperationException if the program uses a constant that is not real, such as i */
     public DoubleStackEvaluator(final Program program) {
         final int length = program.instructions().size();
         this.program = program;
@@ -60,7 +61,7 @@ public final class DoubleStackEvaluator implements DoubleEvaluator {
     private void prepare(final int index, final Instruction instruction) {
         switch (instruction) {
             case Instruction.PushLiteral(String text) -> preparePush(index, Double.parseDouble(text));
-            case Instruction.PushConstant push -> preparePush(index, push.constant().doubleValue());
+            case Instruction.PushConstant push -> preparePush(index, Reals.require(push.constant()).doubleValue());
             case Instruction.LoadVariable load -> {
                 codes[index] = Code.LOAD;
                 slots[index] = load.slot();

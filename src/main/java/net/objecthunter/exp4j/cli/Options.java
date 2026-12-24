@@ -36,6 +36,7 @@ final class Options {
 
     private boolean help;
     private boolean explain;
+    private boolean complex;
     private OptionalInt precision = OptionalInt.empty();
     private Parser parser = new PrattParser();
     private Strategy strategy = Strategy.STACK;
@@ -64,6 +65,9 @@ final class Options {
         if (options.expression == null && !options.help) {
             throw new UsageException("No expression given");
         }
+        if (options.complex && options.precision.isPresent()) {
+            throw new UsageException("--complex calculates in double precision and can not be used with --precision");
+        }
         return options;
     }
 
@@ -71,6 +75,7 @@ final class Options {
         switch (name) {
             case "--help" -> help = true;
             case "--explain" -> explain = true;
+            case "--complex" -> complex = true;
             case "--precision" -> precision = OptionalInt.of(readPrecision(readValue(name, remaining)));
             case "--parser" -> parser = readParser(readValue(name, remaining));
             case "--evaluator" -> strategy = readStrategy(readValue(name, remaining));
@@ -128,6 +133,11 @@ final class Options {
 
     boolean explain() {
         return explain;
+    }
+
+    /** Whether to calculate with complex numbers. */
+    boolean complex() {
+        return complex;
     }
 
     /** The number of digits in BigDecimal mode; empty for {@code double} mode. */

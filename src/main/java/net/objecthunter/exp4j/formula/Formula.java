@@ -15,6 +15,9 @@
  */
 package net.objecthunter.exp4j.formula;
 
+import net.objecthunter.exp4j.eval.ComplexEvaluator;
+import net.objecthunter.exp4j.eval.ComplexStackEvaluator;
+import net.objecthunter.exp4j.eval.ComplexTreeEvaluator;
 import net.objecthunter.exp4j.eval.DecimalEvaluator;
 import net.objecthunter.exp4j.eval.DecimalStackEvaluator;
 import net.objecthunter.exp4j.eval.DecimalTreeEvaluator;
@@ -35,7 +38,8 @@ import java.math.MathContext;
 import java.util.List;
 
 /**
- * A parsed expression. It has no precision yet: choose one with {@link #toDouble()} or {@link #toDecimal(MathContext)}.
+ * A parsed expression. It has no kind of number yet: choose one with {@link #toDouble()},
+ * {@link #toDecimal(MathContext)} or {@link #toComplex()}.
  * <pre>{@code
  * final Formula formula = Formula.parse("3 sin(y) - 2/(x - 2)", "x", "y");
  * final double result = formula.toDouble().evaluate(Map.of("x", 2.3, "y", 3.14));
@@ -80,10 +84,12 @@ public final class Formula {
         return new Formula(source, syntax, parser);
     }
 
+    /** @throws UnsupportedOperationException if the expression uses a constant that is not real, such as i */
     public DoubleFormula toDouble() {
         return toDouble(Strategy.STACK);
     }
 
+    /** Like {@link #toDouble()}, with a choice of the evaluation method. */
     public DoubleFormula toDouble(final Strategy strategy) {
         final DoubleEvaluator evaluator = switch (strategy) {
             case STACK -> new DoubleStackEvaluator(program);
@@ -99,7 +105,8 @@ public final class Formula {
 
     /**
      * @param context the precision and rounding of the result; the precision must not be 0 (unlimited)
-     * @throws UnsupportedOperationException if a custom function or operator has no BigDecimal implementation
+     * @throws UnsupportedOperationException if a custom function or operator has no BigDecimal implementation, or
+     *                                       if the expression uses a constant that is not real, such as i
      */
     public DecimalFormula toDecimal(final MathContext context) {
         return toDecimal(context, Strategy.STACK);
@@ -113,6 +120,23 @@ public final class Formula {
             case TREE -> new DecimalTreeEvaluator(root, variables(), working);
         };
         return new DecimalFormula(this, evaluator, context);
+    }
+
+    /**
+     * Calculates with complex numbers in {@code double} precision, so that {@code sqrt(-4)} is {@code 2i}. A function
+     * or operator without a complex implementation still works for real numbers.
+     */
+    public ComplexFormula toComplex() {
+        return toComplex(Strategy.STACK);
+    }
+
+    /** Like {@link #toComplex()}, with a choice of the evaluation method. */
+    public ComplexFormula toComplex(final Strategy strategy) {
+        final ComplexEvaluator evaluator = switch (strategy) {
+            case STACK -> new ComplexStackEvaluator(program);
+            case TREE -> new ComplexTreeEvaluator(root, variables());
+        };
+        return new ComplexFormula(this, evaluator);
     }
 
     /** The context used for intermediate results. */

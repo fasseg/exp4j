@@ -26,9 +26,10 @@ import java.util.Optional;
  * @param maxArity    the largest number of arguments, or {@link #UNLIMITED}
  * @param doubleBody  the {@code double} implementation
  * @param decimalBody the BigDecimal implementation, if there is one
+ * @param complexBody the complex implementation, if there is one
  */
 public record FunctionDef(String name, int minArity, int maxArity, DoubleBody doubleBody,
-                          Optional<DecimalBody> decimalBody) implements Applicable {
+                          Optional<DecimalBody> decimalBody, Optional<ComplexBody> complexBody) implements Applicable {
 
     /** As the largest number of arguments: any number. */
     public static final int UNLIMITED = Integer.MAX_VALUE;
@@ -46,26 +47,27 @@ public record FunctionDef(String name, int minArity, int maxArity, DoubleBody do
         }
         Objects.requireNonNull(doubleBody, "doubleBody");
         Objects.requireNonNull(decimalBody, "decimalBody");
+        Objects.requireNonNull(complexBody, "complexBody");
     }
 
-    /** A function with a fixed number of arguments. */
+    /** A function with a fixed number of arguments and no complex implementation. */
     public FunctionDef(final String name, final int arity, final DoubleBody doubleBody,
                        final Optional<DecimalBody> decimalBody) {
-        this(name, arity, arity, doubleBody, decimalBody);
+        this(name, arity, arity, doubleBody, decimalBody, Optional.empty());
     }
 
-    /** A function for {@code double} mode only. */
+    /** A function with a {@code double} implementation only. In complex mode it takes real numbers. */
     public static FunctionDef of(final String name, final int arity, final DoubleBody doubleBody) {
         return new FunctionDef(name, arity, doubleBody, Optional.empty());
     }
 
-    /** A function for both precision modes. */
+    /** A function for {@code double} and BigDecimal mode. In complex mode it takes real numbers. */
     public static FunctionDef of(final String name, final int arity, final DoubleBody doubleBody,
                                  final DecimalBody decimalBody) {
         return new FunctionDef(name, arity, doubleBody, Optional.of(decimalBody));
     }
 
-    /** For a function that takes a varying number of arguments. */
+    /** For a function with a complex implementation or a varying number of arguments. */
     public static Builder builder() {
         return new Builder();
     }
@@ -110,6 +112,7 @@ public record FunctionDef(String name, int minArity, int maxArity, DoubleBody do
         private int maxArity = 1;
         private DoubleBody doubleBody;
         private DecimalBody decimalBody;
+        private ComplexBody complexBody;
 
         private Builder() {
         }
@@ -142,8 +145,15 @@ public record FunctionDef(String name, int minArity, int maxArity, DoubleBody do
             return this;
         }
 
+        /** Optional; without it the function takes only real numbers in complex mode. */
+        public Builder complexBody(final ComplexBody complexBody) {
+            this.complexBody = complexBody;
+            return this;
+        }
+
         public FunctionDef build() {
-            return new FunctionDef(name, minArity, maxArity, doubleBody, Optional.ofNullable(decimalBody));
+            return new FunctionDef(name, minArity, maxArity, doubleBody, Optional.ofNullable(decimalBody),
+                    Optional.ofNullable(complexBody));
         }
     }
 }

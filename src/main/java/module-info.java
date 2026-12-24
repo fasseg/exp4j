@@ -14,10 +14,11 @@
  * limitations under the License.
  */
 /**
- * A dependency-free expression evaluator for {@code double} and arbitrary precision.
+ * A dependency-free expression evaluator for {@code double}, arbitrary precision and complex numbers.
  */
 module net.objecthunter.exp4j {
     exports net.objecthunter.exp4j;
+    exports net.objecthunter.exp4j.complex;
     exports net.objecthunter.exp4j.decimal;
     exports net.objecthunter.exp4j.eval;
     exports net.objecthunter.exp4j.formula;

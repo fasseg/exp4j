@@ -31,6 +31,15 @@ import java.util.*;
  */
 public class ExpressionBuilder {
 
+    /** The built-in operators of 0.5. */
+    private static final String[] BUILTIN_OPERATORS = {"+", "-", "*", "/", "÷", "%", "^"};
+
+    /** The built-in functions of 0.5. */
+    private static final String[] BUILTIN_FUNCTIONS = {
+        "abs", "signum", "ceil", "floor", "sqrt", "cbrt", "exp", "expm1", "log", "log1p", "log2", "log10", "logb",
+        "pow", "sin", "cos", "tan", "csc", "sec", "cot", "asin", "acos", "atan", "sinh", "cosh", "tanh", "csch",
+        "sech", "coth", "toradian", "todegree"};
+
     private final String expression;
 
     private final Map<String, Function> userFunctions;
@@ -184,7 +193,11 @@ public class ExpressionBuilder {
      * @return an {@link Expression} instance which can be used to evaluate the result of the expression
      */
     public Expression build() {
-        final Syntax.Builder syntax = Syntax.builder().implicitMultiplication(this.implicitMultiplication);
+        // Not everything in Syntax.builder(): names added after 0.5, such as i, stay free for variables
+        final Syntax.Builder syntax = Syntax.emptyBuilder()
+                .builtinOperators(BUILTIN_OPERATORS)
+                .builtinFunctions(BUILTIN_FUNCTIONS)
+                .implicitMultiplication(this.implicitMultiplication);
         Expression.CONSTANTS.keySet().forEach(syntax::variable);
         // Other names could be declared in 0.4, but never matched anything
         this.variableNames.stream().filter(Syntax::isValidName).forEach(syntax::variable);

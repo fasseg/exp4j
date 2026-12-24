@@ -34,6 +34,8 @@ public final class DecimalStackEvaluator implements DecimalEvaluator {
         for (final Instruction instruction : program.instructions()) {
             if (instruction instanceof Instruction.Apply apply) {
                 Decimals.body(apply.target());
+            } else if (instruction instanceof Instruction.PushConstant push) {
+                Reals.require(push.constant());
             }
         }
         this.program = program;

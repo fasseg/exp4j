@@ -45,6 +45,9 @@ public sealed interface Applicable permits OperatorDef, FunctionDef {
 
     DoubleBody doubleBody();
 
-    /** Empty if this definition only supports {@code double}. */
+    /** Empty if this definition has no BigDecimal implementation. */
     Optional<DecimalBody> decimalBody();
+
+    /** Empty if this definition has no complex implementation. Complex mode then accepts real arguments only. */
+    Optional<ComplexBody> complexBody();
 }
